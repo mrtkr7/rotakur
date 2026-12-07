@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="tr" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0D9488">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>RotaKur — İstanbul Akıllı Gezi Programcısı</title>
+
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        alabaster: '#F7F6F2',
+                        bosphorus: '#0D9488',
+                        terracotta: '#EA580C',
+                        obsidian: '#0B1120',
+                        slateCard: '#151F32',
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+                        'float': '0 12px 32px -4px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08)',
+                        'titanium': '0 30px 70px -15px rgba(15, 23, 42, 0.45), 0 0 0 1px rgba(255,255,255,0.18) inset',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root {
+            --bg-canvas: #F7F6F2;
+            --text-primary: #0F172A;
+        }
+        html.dark {
+            --bg-canvas: #0B1120;
+            --text-primary: #F8FAFC;
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, h4, .font-display {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Studio Ambient Mesh Backdrop (Desktop) */
+        @media (min-width: 500px) {
+            body.preview-mode {
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 28px 16px;
+                background:
+                    radial-gradient(at 15% 15%, rgba(13, 148, 136, 0.16) 0px, transparent 50%),
+                    radial-gradient(at 85% 20%, rgba(234, 88, 12, 0.12) 0px, transparent 45%),
+                    radial-gradient(at 50% 90%, rgba(2, 132, 199, 0.14) 0px, transparent 55%),
+                    #E8E6DF;
+                transition: background 0.4s ease;
+            }
+            html.dark body.preview-mode {
+                background:
+                    radial-gradient(at 15% 15%, rgba(13, 148, 136, 0.22) 0px, transparent 50%),
+                    radial-gradient(at 85% 20%, rgba(234, 88, 12, 0.15) 0px, transparent 45%),
+                    radial-gradient(at 50% 90%, rgba(2, 132, 199, 0.18) 0px, transparent 55%),
+                    #050811;
+            }
+
+            body.preview-mode .app-shell {
+                width: 412px;
+                max-width: 430px;
+                height: 856px;
+                max-height: 92vh;
+                border-radius: 42px;
+                border: 9px solid #1E293B;
+                box-shadow: 0 32px 80px -15px rgba(15, 23, 42, 0.48), 0 0 0 2px rgba(148, 163, 184, 0.35);
+                overflow: hidden;
+                position: relative;
+            }
+
+            body.fullscreen-mode .app-shell {
+                width: 100vw;
+                height: 100vh;
+                border-radius: 0;
+                border: none;
+                box-shadow: none;
+                position: relative;
+            }
+        }
+
+        @media (max-width: 499px) {
+            .app-shell {
+                width: 100vw;
+                height: 100dvh;
+                position: relative;
+                overflow: hidden;
+            }
+            .desktop-controls {
+                display: none !important;
+            }
+        }
+
+        /* Hide scrollbars cleanly */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Smooth Tab Fade */
+        @keyframes tabFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .tab-animate {
+            animation: tabFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Custom Leaflet Pins */
+        .rk-pin-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .rk-pin {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 800;
+            font-size: 13px;
+            border: 2.5px solid #FFFFFF;
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.32);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            z-index: 2;
+        }
+        .rk-pin:hover { transform: scale(1.14); }
+        .rk-pin-sight { background: linear-gradient(135deg, #0D9488, #0F766E); }
+        .rk-pin-mola { background: linear-gradient(135deg, #F97316, #EA580C); }
+        .rk-pin-done { background: linear-gradient(135deg, #10B981, #059669); }
+
+        /* Pulsing Radar Ring for Selected Stop */
+        @keyframes radarPulse {
+            0% { transform: scale(0.95); opacity: 0.85; }
+            70% { transform: scale(1.85); opacity: 0; }
+            100% { transform: scale(1.85); opacity: 0; }
+        }
+        .rk-pulse-ring {
+            position: absolute;
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px;
+            background: rgba(13, 148, 136, 0.45);
+            animation: radarPulse 1.8s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+            z-index: 1;
+        }
+        .rk-pulse-mola {
+            background: rgba(234, 88, 12, 0.45);
+        }
+
+        /* Animated Dashed Ferry Polyline */
+        @keyframes dashFlow {
+            to { stroke-dashoffset: -32; }
+        }
+        .ferry-polyline {
+            animation: dashFlow 1.4s linear infinite;
+        }
+
+        /* Leaflet Popup Customization */
+        .leaflet-popup-content-wrapper {
+            border-radius: 16px !important;
+            padding: 2px !important;
+            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.2) !important;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        html.dark .leaflet-popup-content-wrapper,
+        html.dark .leaflet-popup-tip {
+            background: #151F32 !important;
+            color: #F8FAFC !important;
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .leaflet-popup-content {
+            margin: 10px 12px !important;
+            font-family: 'Inter', sans-serif !important;
+        }
+        .leaflet-container a.leaflet-popup-close-button {
+            color: #94A3B8 !important;
+            padding: 6px 6px 0 0 !important;
+        }
+    </style>
+    <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<meta name="theme-color" content="#1E3A5F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body class="preview-mode antialiased selection:bg-teal-500/20">
+
+    <!-- Desktop View Mode Toggle (Outside Phone Frame) -->
+    <div class="desktop-controls fixed top-5 right-5 z-50 flex items-center gap-2">
+        <button onclick="toggleViewportMode()" id="viewport-toggle-btn"
+            class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/90 dark:bg-slateCard/90 backdrop-blur-md text-slate-800 dark:text-slate-100 text-xs font-bold shadow-float border border-slate-200/80 dark:border-slate-700/80 hover:scale-[1.02] active:scale-[0.97] transition">
+            <i data-lucide="maximize" class="w-3.5 h-3.5 text-bosphorus"></i>
+            <span id="viewport-toggle-text">Tam Ekran</span>
+        </button>
+    </div>
+
+    <!-- Main App Container (Phone Bezel on Desktop, Full-Bleed on Mobile) -->
+    <div class="app-shell flex flex-col bg-alabaster dark:bg-obsidian transition-colors duration-300">
+
+        <!-- Realistic Status Bar (Visible in Desktop Preview Mode) -->
+        <div id="status-bar" class="hidden sm:flex items-center justify-between px-7 pt-3 pb-1.5 bg-alabaster dark:bg-obsidian text-slate-900 dark:text-white text-[11px] font-bold select-none shrink-0 z-30 transition-colors">
+            <span class="tabular-nums">10:00</span>
+            <div class="w-24 h-5 bg-slate-950 rounded-full flex items-center justify-end pr-2">
+                <span class="w-2 h-2 rounded-full bg-slate-800 border border-slate-700"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <i data-lucide="signal" class="w-3.5 h-3.5"></i>
+                <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+                <i data-lucide="battery-full" class="w-4 h-4"></i>
+            </div>
+        </div>
+
+        <!-- Dynamic Content Viewport -->
+        <main class="flex-1 overflow-hidden relative flex flex-col">
+
+            <!-- ======================================================== -->
+            <!-- TAB 1: KEŞFET (DISCOVER & SMART ROUTE FINDER)            -->
+            <!-- ======================================================== -->
+            <section id="tab-explore" class="tab-animate flex-1 overflow-y-auto no-scrollbar pb-28">
+                <!-- Sticky Editorial Header -->
+                <header class="sticky top-0 z-20 px-4 pt-3 pb-3 bg-alabaster/90 dark:bg-obsidian/90 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.06]">
+                    <div class="flex items-center justify-between">
+                        <!-- Brand Logo -->
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center text-white shadow-md shadow-teal-600/25">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h1 class="text-[17px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">RotaKur</h1>
+                                <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">İstanbul Gezi Programcısı</span>
+                            </div>
+                        </div>
+
+                        <!-- Weather Pill + Dark Mode Toggle -->
+                        <div class="flex items-center gap-1.5">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.08] shadow-xs text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                <span class="text-amber-500">☀️</span>
+                                <span class="tabular-nums">16°C</span>
+                                <span class="text-slate-300 dark:text-slate-600">•</span>
+                                <span class="text-sky-600 dark:text-sky-400">Vapur Havası</span>
+                            </div>
+                            <button onclick="toggleDarkMode()" aria-label="Gece Modu"
+                                class="w-8 h-8 rounded-full bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-amber-400 shadow-xs active:scale-95 transition">
+                                <i data-lucide="moon" id="theme-icon-moon" class="w-4 h-4 dark:hidden"></i>
+                                <i data-lucide="sun" id="theme-icon-sun" class="w-4 h-4 hidden dark:block"></i>
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="px-4 pt-4 space-y-5">
+                    <!-- Quick Filter Studio -->
+                    <div class="bg-white dark:bg-slateCard rounded-[26px] p-4 border border-slate-900/[0.06] dark:border-white/[0.07] shadow-soft space-y-3.5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                    <span>Bugün Nasıl Gezelim?</span>
+                                </h2>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Sana en uygun akışı saniyeler içinde seç</p>
+                            </div>
+                            <span id="live-match-pill" class="px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[11px] font-bold tabular-nums">
+                                4 rota eşleşti
+                            </span>
+                        </div>
+
+                        <!-- Filter Row 1: Başlangıç -->
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block mb-1.5">Başlangıç Noktası</span>
+                            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="filter-start-group">
+                                <button onclick="setFilter('start', 'all')" data-val="all" class="filter-pill active-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Tümü</button>
+                                <button onclick="setFilter('start', 'Kadıköy')" data-val="Kadıköy" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Kadıköy</button>
+                                <button onclick="setFilter('start', 'Sultanahmet')" data-val="Sultanahmet" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Sultanahmet</button>
+                                <button onclick="setFilter('start', 'Beşiktaş')" data-val="Beşiktaş" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Beşiktaş</button>
+                                <button onclick="setFilter('start', 'Galata')" data-val="Galata" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Galata</button>
+                            </div>
+                        </div>
+
+                        <!-- Filter Row 2: Süre -->
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block mb-1.5">Süre</span>
+                            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="filter-duration-group">
+                                <button onclick="setFilter('duration', 'all')" data-val="all" class="filter-pill active-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Tümü</button>
+                                <button onclick="setFilter('duration', '4 Saat')" data-val="4 Saat" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">4 Saat</button>
+                                <button onclick="setFilter('duration', '5-6 Saat')" data-val="5-6 Saat" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">5-6 Saat</button>
+                                <button onclick="setFilter('duration', 'Tam Gün')" data-val="Tam Gün" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Tam Gün</button>
+                            </div>
+                        </div>
+
+                        <!-- Filter Row 3: Tempo / Mod -->
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block mb-1.5">Tempo & Mod</span>
+                            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="filter-mode-group">
+                                <button onclick="setFilter('mode', 'all')" data-val="all" class="filter-pill active-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Tümü</button>
+                                <button onclick="setFilter('mode', 'Yokuşsuz')" data-val="Yokuşsuz" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">🟢 Yokuşsuz</button>
+                                <button onclick="setFilter('mode', 'Arkadaş Grubu')" data-val="Arkadaş Grubu" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Arkadaş Grubu</button>
+                                <button onclick="setFilter('mode', 'Misafir Turu')" data-val="Misafir Turu" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Misafir Turu</button>
+                                <button onclick="setFilter('mode', 'Kahve & Fotoğraf')" data-val="Kahve & Fotoğraf" class="filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95">Kahve & Fotoğraf</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Öne Çıkan Koleksiyonlar -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2 px-1">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Öne Çıkan Koleksiyonlar</h3>
+                        </div>
+                        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            <button onclick="applyQuickCollection('Yokuşsuz')" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.07] shadow-xs shrink-0 active:scale-95 transition">
+                                <span class="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center text-sm">🌿</span>
+                                <div class="text-left">
+                                    <div class="text-xs font-bold text-slate-900 dark:text-white leading-tight">Yokuş Aşağı Akış</div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400">Yorulmadan gez</div>
+                                </div>
+                            </button>
+                            <button onclick="applyQuickCollection('Vapur')" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.07] shadow-xs shrink-0 active:scale-95 transition">
+                                <span class="w-7 h-7 rounded-xl bg-sky-50 dark:bg-sky-500/15 flex items-center justify-center text-sm">⛴️</span>
+                                <div class="text-left">
+                                    <div class="text-xs font-bold text-slate-900 dark:text-white leading-tight">Vapur & Simit</div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400">Boğaz manzaralı</div>
+                                </div>
+                            </button>
+                            <button onclick="applyQuickCollection('Misafir Turu')" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.07] shadow-xs shrink-0 active:scale-95 transition">
+                                <span class="w-7 h-7 rounded-xl bg-orange-50 dark:bg-orange-500/15 flex items-center justify-center text-sm">🏛️</span>
+                                <div class="text-left">
+                                    <div class="text-xs font-bold text-slate-900 dark:text-white leading-tight">İlk Kez Gelenlere</div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400">İkonik noktalar</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Rich Route Cards List -->
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between px-1">
+                            <h3 class="text-base font-extrabold text-slate-900 dark:text-white" id="routes-section-title">Küratör Onaylı Rotalar</h3>
+                            <button onclick="resetAllFilters()" id="reset-filter-btn" class="hidden text-xs font-bold text-bosphorus hover:underline">Tümünü Göster</button>
+                        </div>
+                        <div id="explore-routes-list" class="space-y-4">
+                            <!-- Rendered dynamically via JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ======================================================== -->
+            <!-- TAB 2: ROTA & HARİTA (INTERACTIVE MAP + TIMELINE)        -->
+            <!-- ======================================================== -->
+            <section id="tab-map" class="hidden tab-animate flex-1 flex flex-col overflow-hidden">
+                <!-- Interactive Map Container -->
+                <div id="map-container-box" class="relative w-full h-[42%] shrink-0 transition-all duration-300 ease-out border-b border-slate-900/[0.08] dark:border-white/[0.08]">
+                    <div id="leaflet-map" class="w-full h-full z-0"></div>
+
+                    <!-- Floating Top Controls on Map -->
+                    <div class="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-2 pointer-events-none">
+                        <!-- Route Switcher Pill -->
+                        <div class="pointer-events-auto flex-1 max-w-[235px] bg-white/92 dark:bg-slateCard/92 backdrop-blur-md rounded-2xl px-3 py-2 shadow-float border border-slate-900/[0.08] dark:border-white/[0.1] flex items-center gap-2">
+                            <i data-lucide="route" class="w-4 h-4 text-bosphorus shrink-0"></i>
+                            <select id="map-route-selector" onchange="selectRouteFromDropdown(this.value)"
+                                class="w-full bg-transparent text-xs font-extrabold text-slate-900 dark:text-white focus:outline-none truncate cursor-pointer">
+                                <!-- Populated via JS -->
+                            </select>
+                        </div>
+
+                        <!-- Fit Bounds Button -->
+                        <button onclick="fitMapToActiveRoute()" title="Rotayı Ortala"
+                            class="pointer-events-auto w-9 h-9 rounded-2xl bg-white/92 dark:bg-slateCard/92 backdrop-blur-md shadow-float border border-slate-900/[0.08] dark:border-white/[0.1] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition">
+                            <i data-lucide="crosshair" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Floating Bottom Pills on Map -->
+                    <div class="absolute bottom-3 left-3 right-3 z-[400] flex items-center justify-between gap-2 pointer-events-none">
+                        <div id="map-stats-pill" class="pointer-events-auto px-3 py-1.5 rounded-full bg-slate-900/85 dark:bg-slateCard/95 backdrop-blur-md text-white text-[11px] font-bold shadow-md tabular-nums">
+                            6 Saat • 4.6 km • Yokuşsuz
+                        </div>
+                        <button onclick="toggleMapSize()" id="map-expand-pill"
+                            class="pointer-events-auto px-3 py-1.5 rounded-full bg-white/95 dark:bg-slateCard/95 backdrop-blur-md text-slate-800 dark:text-white text-[11px] font-bold shadow-md border border-slate-900/[0.08] dark:border-white/[0.1] flex items-center gap-1.5 active:scale-95 transition">
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-bosphorus"></i>
+                            <span>Haritayı Büyüt</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Timeline Sheet -->
+                <div id="timeline-scroll-area" class="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-28 space-y-4 bg-alabaster dark:bg-obsidian">
+                    <!-- Real-Time Progress Card -->
+                    <div class="bg-white dark:bg-slateCard rounded-2xl p-3.5 border border-slate-900/[0.06] dark:border-white/[0.07] shadow-soft">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-bosphorus animate-pulse"></span>
+                                <span id="progress-label" class="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">6 duraktan 0'ı gezildi</span>
+                            </div>
+                            <span id="progress-percent" class="text-xs font-extrabold text-bosphorus tabular-nums">%0</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div id="progress-fill" class="h-full bg-gradient-to-r from-teal-500 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Vertical Interactive Timeline -->
+                    <div id="timeline-container" class="relative space-y-1">
+                        <!-- Rendered dynamically via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ======================================================== -->
+            <!-- TAB 3: TOPLULUK (COMMUNITY TIPS & SHARED MOMENTS)        -->
+            <!-- ======================================================== -->
+            <section id="tab-community" class="hidden tab-animate flex-1 overflow-y-auto no-scrollbar pb-28">
+                <header class="sticky top-0 z-20 px-4 pt-3 pb-3 bg-alabaster/90 dark:bg-obsidian/90 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900 dark:text-white">Topluluk & İpuçları</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Gerçek gezginlerin test ettiği notlar</p>
+                    </div>
+                    <button onclick="openTipModal()"
+                        class="px-3.5 py-2 rounded-2xl bg-terracotta hover:bg-orange-700 text-white text-xs font-bold shadow-md shadow-orange-600/25 flex items-center gap-1.5 active:scale-95 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>İpucu & Fotoğraf</span>
+                    </button>
+                </header>
+
+                <div class="px-4 pt-3.5 space-y-4">
+                    <!-- Category Filter Chips -->
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="community-tag-filters">
+                        <button onclick="filterCommunity('all')" data-tag="all" class="comm-pill active-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition">Tümü</button>
+                        <button onclick="filterCommunity('Gizli İpucu')" data-tag="Gizli İpucu" class="comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition">💡 Gizli İpucu</button>
+                        <button onclick="filterCommunity('Yemek Notu')" data-tag="Yemek Notu" class="comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition">🍽️ Yemek Notu</button>
+                        <button onclick="filterCommunity('Fotoğraf Noktası')" data-tag="Fotoğraf Noktası" class="comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition">📸 Manzara</button>
+                        <button onclick="filterCommunity('Kalabalık Uyarısı')" data-tag="Kalabalık Uyarısı" class="comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition">⏳ Kalabalık</button>
+                    </div>
+
+                    <!-- Feed Container -->
+                    <div id="community-feed-list" class="space-y-3.5">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ======================================================== -->
+            <!-- TAB 4: PROFİL & KAYITLILAR (EXPLORER PASSPORT)           -->
+            <!-- ======================================================== -->
+            <section id="tab-profile" class="hidden tab-animate flex-1 overflow-y-auto no-scrollbar pb-28">
+                <header class="sticky top-0 z-20 px-4 pt-3 pb-3 bg-alabaster/90 dark:bg-obsidian/90 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900 dark:text-white">İstanbul Kaşifi</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Gezi pasaportun ve kayıtlı rotaların</p>
+                    </div>
+                    <button onclick="toggleDarkMode()" class="px-3 py-1.5 rounded-full bg-white dark:bg-slateCard border border-slate-900/[0.06] dark:border-white/[0.08] text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <i data-lucide="moon" class="w-3.5 h-3.5 dark:hidden"></i>
+                        <i data-lucide="sun" class="w-3.5 h-3.5 hidden dark:block text-amber-400"></i>
+                        <span class="dark:hidden">Gece Modu</span>
+                        <span class="hidden dark:inline">Gündüz Modu</span>
+                    </button>
+                </header>
+
+                <div class="px-4 pt-4 space-y-5">
+                    <!-- Explorer Passport Hero Card -->
+                    <div class="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 p-5 text-white shadow-float">
+                        <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-teal-500/20 blur-2xl"></div>
+                        <div class="absolute -left-8 -bottom-8 w-32 h-32 rounded-full bg-orange-500/20 blur-2xl"></div>
+
+                        <div class="relative z-10 flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div id="profile-avatar-initials" class="w-13 h-13 w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-lg font-extrabold shadow-lg border border-white/20">
+                                    K
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[10px] font-bold uppercase tracking-widest text-teal-300">PASAPORT • İSTANBUL</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 mt-0.5">
+                                        <input id="profile-name-input" type="text" value="Gezgin Kral" maxlength="24"
+                                            onchange="saveProfileName(this.value)"
+                                            class="bg-transparent text-lg font-extrabold text-white focus:outline-none focus:bg-white/10 rounded-lg px-1 -ml-1 w-40 transition" />
+                                        <i data-lucide="pencil" class="w-3.5 h-3.5 text-white/50"></i>
+                                    </div>
+                                    <div id="explorer-level-badge" class="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-bold text-amber-300">
+                                        🧭 Semt Meraklısı
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Stats Grid -->
+                        <div class="relative z-10 grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-white/10">
+                            <div class="bg-white/10 backdrop-blur-xs rounded-2xl p-2.5 text-center">
+                                <div id="stat-visited" class="text-xl font-extrabold tabular-nums">0</div>
+                                <div class="text-[10px] text-white/75 font-medium mt-0.5">Gezilen Durak</div>
+                            </div>
+                            <div class="bg-white/10 backdrop-blur-xs rounded-2xl p-2.5 text-center">
+                                <div id="stat-saved" class="text-xl font-extrabold tabular-nums">1</div>
+                                <div class="text-[10px] text-white/75 font-medium mt-0.5">Kayıtlı Rota</div>
+                            </div>
+                            <div class="bg-white/10 backdrop-blur-xs rounded-2xl p-2.5 text-center">
+                                <div id="stat-tips" class="text-xl font-extrabold tabular-nums">0</div>
+                                <div class="text-[10px] text-white/75 font-medium mt-0.5">İpucu</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Saved / Bookmarked Routes -->
+                    <div class="space-y-3">
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white px-1 flex items-center gap-1.5">
+                            <i data-lucide="heart" class="w-4 h-4 text-rose-500 fill-rose-500"></i>
+                            <span>Kayıtlı Rotalarım</span>
+                        </h3>
+                        <div id="saved-routes-list" class="space-y-2.5">
+                            <!-- Rendered via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Reset Progress Action -->
+                    <div class="pt-2">
+                        <button onclick="resetProgress()"
+                            class="w-full py-3 rounded-2xl bg-white dark:bg-slateCard border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-xs">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Gezilen Durak İlerlemesini Sıfırla</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Floating Glassmorphism Bottom Navigation Bar -->
+        <div class="absolute bottom-3 left-3 right-3 z-30 pointer-events-none">
+            <nav class="pointer-events-auto bg-white/88 dark:bg-slateCard/90 backdrop-blur-xl border border-slate-900/[0.08] dark:border-white/[0.1] rounded-[26px] shadow-float px-2 py-1.5 flex items-center justify-around">
+                <button onclick="switchTab('explore')" id="nav-explore" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 px-3.5 rounded-2xl text-bosphorus bg-teal-50 dark:bg-teal-500/15 transition active:scale-95">
+                    <i data-lucide="compass" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-extrabold">Keşfet</span>
+                </button>
+                <button onclick="switchTab('map')" id="nav-map" class="nav-btn relative flex flex-col items-center gap-0.5 py-1.5 px-3.5 rounded-2xl text-slate-400 dark:text-slate-500 transition active:scale-95">
+                    <span class="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-terracotta"></span>
+                    <i data-lucide="map" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-extrabold">Rota & Harita</span>
+                </button>
+                <button onclick="switchTab('community')" id="nav-community" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 px-3.5 rounded-2xl text-slate-400 dark:text-slate-500 transition active:scale-95">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-extrabold">Topluluk</span>
+                </button>
+                <button onclick="switchTab('profile')" id="nav-profile" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 px-3.5 rounded-2xl text-slate-400 dark:text-slate-500 transition active:scale-95">
+                    <i data-lucide="user" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-extrabold">Profil</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- SLIDE-UP BOTTOM SHEET MODAL: + İPUCU & FOTOĞRAF EKLE     -->
+        <!-- ======================================================== -->
+        <div id="tip-modal" class="hidden absolute inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end justify-center">
+            <div class="w-full bg-white dark:bg-slateCard rounded-t-[32px] p-5 pb-7 shadow-2xl border-t border-slate-200 dark:border-slate-700 space-y-4 max-h-[88%] overflow-y-auto no-scrollbar">
+                <div class="w-10 h-1 bg-slate-300 dark:bg-slate-600 rounded-full mx-auto -mt-1 mb-1"></div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white">İpucu & Fotoğraf Paylaş</h3>
+                    <button onclick="closeTipModal()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Rota Seç</label>
+                        <select id="tip-route-select" onchange="populateTipStops()"
+                            class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-bosphorus">
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Durak</label>
+                            <select id="tip-stop-select"
+                                class="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none">
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Kategori</label>
+                            <select id="tip-tag-select"
+                                class="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none">
+                                <option value="Gizli İpucu">💡 Gizli İpucu</option>
+                                <option value="Yemek Notu">🍽️ Yemek Notu</option>
+                                <option value="Fotoğraf Noktası">📸 Fotoğraf Noktası</option>
+                                <option value="Kalabalık Uyarısı">⏳ Kalabalık Uyarısı</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Deneyimin / İpucun</label>
+                        <textarea id="tip-text-input" rows="3" placeholder="Örn: Vapurun üst kat arka tarafına oturursanız Kız Kulesi manzarası şahane..."
+                            class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-bosphorus"></textarea>
+                    </div>
+
+                    <!-- Real Image Upload via FileReader -->
+                    <div>
+                        <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Fotoğraf Ekle (İsteğe Bağlı)</label>
+                        <label class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800/40 cursor-pointer hover:border-bosphorus transition">
+                            <i data-lucide="image-plus" class="w-4 h-4 text-bosphorus"></i>
+                            <span class="text-xs font-bold text-slate-600 dark:text-slate-300" id="upload-label-text">Galeriden Fotoğraf Seç</span>
+                            <input type="file" id="tip-photo-input" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)">
+                        </label>
+                        <div id="photo-preview-wrap" class="hidden mt-2 relative rounded-2xl overflow-hidden h-32 border border-slate-200 dark:border-slate-700">
+                            <img id="photo-preview-img" src="" alt="Önizleme" class="w-full h-full object-cover">
+                            <button onclick="clearPhotoUpload()" type="button" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button onclick="submitNewTip()"
+                        class="w-full py-3.5 rounded-2xl bg-bosphorus hover:bg-teal-700 text-white font-extrabold text-sm shadow-lg shadow-teal-600/25 active:scale-[0.98] transition">
+                        Toplulukta Paylaş
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sleek Toast Notification -->
+        <div id="toast-el" class="hidden absolute top-14 left-4 right-4 z-[600] bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 px-4 py-3 rounded-2xl shadow-float text-xs font-bold flex items-center gap-2.5 transition-all">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-400 dark:text-teal-600 shrink-0"></i>
+            <span id="toast-text" class="flex-1"></span>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. AUTHENTIC ISTANBUL ROUTES DATA (100% ACCURATE LAND GPS)
+        // ============================================================
+        const ROUTES = [
+            {
+                id: 'kadikoy-eminonu-karakoy',
+                title: "Kadıköy'den Eminönü & Karaköy'e Boğaz Akışı",
+                shortTitle: 'Kadıköy → Eminönü → Karaköy',
+                start: 'Kadıköy',
+                durationGroup: '5-6 Saat',
+                durationText: '6 Saat',
+                distance: '4.6 km',
+                slope: 'Yokuşsuz',
+                slopeBadge: '🟢 Yokuşsuz',
+                modes: ['Yokuşsuz', 'Arkadaş Grubu'],
+                hasFerry: true,
+                rating: '4.9',
+                usersCount: '2.4B',
+                transitLine: 'Kadıköy ➔ Vapur ➔ Eminönü ➔ Karaköy',
+                heroPhoto: 'https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=80',
+                fallbackGradient: 'from-teal-700 via-cyan-800 to-slate-900',
+                stops: [
+                    {
+                        id: 'r1-s1', time: '10:00', stay: '20 dk', type: 'sight',
+                        title: 'Kadıköy İskelesi & Vapur Geçişi',
+                        desc: 'Anadolu yakasından Tarihi Yarımada’ya martılar eşliğinde klasik Boğaz geçişi.',
+                        tip: 'Şehir Hatları vapurunda üst kat açık arka tarafa otur; Haydarpaşa ve Kız Kulesi aynı kadrajda çıkar.',
+                        lat: 40.9927, lng: 29.0230,
+                        transitNext: { icon: 'ship', mode: 'ferry', label: '🚢 Şehir Hatları Vapuru • 20 dk • Güvertede sol taraf manzaralı' }
+                    },
+                    {
+                        id: 'r1-s2', time: '10:30', stay: '45 dk', type: 'sight',
+                        title: 'Mısır Çarşısı & Yeni Cami',
+                        desc: 'Baharat kokuları, tarihi kubbeler ve Eminönü meydanının canlı enerjisi.',
+                        tip: 'Ana cadde yerine yan sokaklardaki eski esnaflardan lokum ve Türk kahvesi almak hem daha taze hem ekonomik.',
+                        lat: 41.0165, lng: 28.9708,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 12 dk • Düz ayak, yokuşsuz' }
+                    },
+                    {
+                        id: 'r1-s3', time: '11:30', stay: '1 sa 15 dk', type: 'sight',
+                        title: 'Gülhane Parkı & Soğukçeşme Sokağı',
+                        desc: 'Asırlık çınarların gölgesinde yürüyüş ve Osmanlı ahşap konakları arasında fotoğraf molası.',
+                        tip: 'Parkın en ucundaki Sarayburnu seyir terasına kadar yürüyüp Boğaz’a karşı kısa bir nefes al.',
+                        lat: 41.0133, lng: 28.9815,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 8 dk • Sirkeci yönüne' }
+                    },
+                    {
+                        id: 'r1-s4', time: '13:00', stay: '1 sa', type: 'mola',
+                        title: 'Yol Üstü Öğle Molası',
+                        desc: 'Rotandan sapmadan 200 metre çevrendeki en iyi 3 yerel lezzet seçeneği:',
+                        tip: 'Saat 13:00 tam ideal; 13:30’dan sonra Sirkeci çevresinde öğle yoğunluğu artıyor.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'Tarihi Hocapaşa Pidecisi', budget: '₺ Ekonomik', dist: '180 m', specialty: 'Odun fırınında çıtır kıymalı & kaşarlı pide', lat: 41.0141, lng: 28.9762 },
+                            { name: 'Eminönü Tarihi Balık Ekmek', budget: '₺ Ekonomik', dist: '260 m', specialty: 'Deniz kenarında taze ızgara uskumru & turşu suyu', lat: 41.0175, lng: 28.9718 },
+                            { name: 'Pandeli Mısır Çarşısı', budget: '₺₺₺ Keyif', dist: '220 m', specialty: 'Turkuaz çinili tarihi salonda hünkar beğendi', lat: 41.0166, lng: 28.9706 }
+                        ],
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 10 dk • Galata Köprüsü’ne geçiş' }
+                    },
+                    {
+                        id: 'r1-s5', time: '14:30', stay: '35 dk', type: 'sight',
+                        title: 'Galata Köprüsü Yürüyüşü',
+                        desc: 'Haliç manzarası, oltacıların sıralandığı korkuluklar ve karşıda yükselen Galata Kulesi.',
+                        tip: 'Rüzgarlı havalarda köprünün alt katından yürüyerek Haliç’i su hizasından izleyebilirsin.',
+                        lat: 41.0201, lng: 28.9732,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 6 dk • Karaköy ara sokaklar' }
+                    },
+                    {
+                        id: 'r1-s6', time: '15:15', stay: '45 dk', type: 'mola',
+                        title: 'Karaköy Ara Sokaklar & Kahve Molası',
+                        desc: 'Günü yorgunluk atarak kapatmak için Karaköy’ün en sevilen 3 durağı:',
+                        tip: 'Mumhane Caddesi ve Fransız Geçidi çevresi öğleden sonra ışığında fotoğraf için harikadır.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'Karabatak', budget: '₺₺ Standart', dist: '140 m', specialty: 'Sarmaşık kaplı tarihi sokakta 3. nesil kahve', lat: 41.0246, lng: 28.9785 },
+                            { name: "Mum's Cafe", budget: '₺₺ Standart', dist: '120 m', specialty: 'Fransız Geçidi’nde ev yapımı tatlılar ve latte', lat: 41.0242, lng: 28.9782 },
+                            { name: 'Karaköy Güllüoğlu', budget: '₺₺ Standart', dist: '190 m', specialty: 'Fıstıklı baklava ve taze demleme çay klasiği', lat: 41.0240, lng: 28.9795 }
+                        ],
+                        transitNext: null
+                    }
+                ]
+            },
+            {
+                id: 'sultanahmet-balat',
+                title: "Tarihi Yarımada'dan Renkli Balat Sokaklarına",
+                shortTitle: 'Sultanahmet → Topkapı → Balat',
+                start: 'Sultanahmet',
+                durationGroup: 'Tam Gün',
+                durationText: '7 Saat',
+                distance: '5.2 km',
+                slope: 'Hafif Eğim',
+                slopeBadge: '🟡 Hafif Eğim',
+                modes: ['Misafir Turu', 'Kahve & Fotoğraf'],
+                hasFerry: false,
+                rating: '4.8',
+                usersCount: '1.9B',
+                transitLine: 'Sultanahmet ➔ T5 Tramvay ➔ Fener & Balat',
+                heroPhoto: 'https://images.unsplash.com/photo-1541432901042-2d8bd64b4a9b?auto=format&fit=crop&w=900&q=80',
+                fallbackGradient: 'from-amber-700 via-orange-800 to-slate-900',
+                stops: [
+                    {
+                        id: 'r2-s1', time: '09:30', stay: '40 dk', type: 'sight',
+                        title: 'Sultanahmet Meydanı',
+                        desc: 'Ayasofya, Sultanahmet Camii ve Dikilitaş’ın buluştuğu imparatorluk meydanı.',
+                        tip: 'Saat 10:00’dan önce meydanda olmak tur otobüsleri gelmeden ferah fotoğraf çekmeni sağlar.',
+                        lat: 41.0054, lng: 28.9768,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 5 dk • Düz ayak' }
+                    },
+                    {
+                        id: 'r2-s2', time: '10:15', stay: '1 sa', type: 'sight',
+                        title: 'Yerebatan Sarnıcı',
+                        desc: 'Bizans döneminin büyüleyici yeraltı su sarayı ve Medusa başları.',
+                        tip: 'İçerisi yaz-kış serindir; online bilet alırsan gişe sırasını tamamen atlarsın.',
+                        lat: 41.0084, lng: 28.9779,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 9 dk • Ayasofya yanından' }
+                    },
+                    {
+                        id: 'r2-s3', time: '11:30', stay: '1 sa 15 dk', type: 'sight',
+                        title: 'Topkapı Sarayı 1. Avlu',
+                        desc: 'Osmanlı’nın 400 yıllık yönetim merkezi, Aya İrini ve görkemli Bab-ı Hümayun kapısı.',
+                        tip: 'Sadece 1. Avlu’yu gezmek ücretsizdir; zamanın kısıtlıysa burada harika kareler yakalayabilirsin.',
+                        lat: 41.0115, lng: 28.9834,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 10 dk • Divanyolu’na' }
+                    },
+                    {
+                        id: 'r2-s4', time: '13:00', stay: '1 sa', type: 'mola',
+                        title: 'Yol Üstü Öğle Molası',
+                        desc: 'Tarihi Yarımada’da kaliteden ödün vermeyen 3 öğle yemeği durağı:',
+                        tip: 'Yemek sonrası Eminönü’nden T5 Haliç Tramvayı’na binerek Balat’a zahmetsizce geçeceksin.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'Tarihi Sultanahmet Köftecisi', budget: '₺₺ Standart', dist: '150 m', specialty: '1920’den beri değişmeyen ızgara köfte & piyaz', lat: 41.0082, lng: 28.9762 },
+                            { name: 'Sirkeci Can Oba / Lokanta', budget: '₺₺₺ Keyif', dist: '320 m', specialty: 'Şef mutfağı ve günlük mevsimsel lezzetler', lat: 41.0144, lng: 28.9770 },
+                            { name: 'Deraliye Ottoman', budget: '₺₺₺ Keyif', dist: '170 m', specialty: 'Osmanlı saray mutfağı seçkisi', lat: 41.0079, lng: 28.9769 }
+                        ],
+                        transitNext: { icon: 'tram-front', mode: 'ferry', label: '🚋 T5 Haliç Tramvayı • 15 dk • Fener durağında in' }
+                    },
+                    {
+                        id: 'r2-s5', time: '14:45', stay: '50 dk', type: 'sight',
+                        title: 'Fener Rum Erkek Lisesi (Kırmızı Mektep)',
+                        desc: 'Kırmızı tuğlalı görkemli mimarisiyle Fener sırtlarına hakim ikonik yapı.',
+                        tip: 'Vodina Caddesi’nden yavaşça yukarı çıkıp dönüşte merdivenli sokaklardan aşağı in.',
+                        lat: 41.0291, lng: 28.9492,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 5 dk • Balat ara sokaklar' }
+                    },
+                    {
+                        id: 'r2-s6', time: '15:45', stay: '1 sa', type: 'mola',
+                        title: 'Balat Merdivenli Yokuş & Kahve',
+                        desc: 'Renkli cumbalı evler ve antikacılar arasında keyifli kapanış:',
+                        tip: 'Gün batımına doğru renkli evlerin önündeki gölge ışık dengesi mükemmel olur.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'İncir Ağacı Kahvesi', budget: '₺ Ekonomik', dist: '90 m', specialty: 'Renkli merdivenlerde Türk kahvesi & limonata', lat: 41.0296, lng: 28.9481 },
+                            { name: 'Popstel Balat', budget: '₺₺ Standart', dist: '140 m', specialty: 'Haliç manzaralı terasta 3. nesil kahve', lat: 41.0303, lng: 28.9478 },
+                            { name: 'Maison Balat', budget: '₺₺ Standart', dist: '180 m', specialty: 'Antika eşyalar arasında kruvasan ve filtre kahve', lat: 41.0310, lng: 28.9485 }
+                        ],
+                        transitNext: null
+                    }
+                ]
+            },
+            {
+                id: 'besiktas-bebek',
+                title: "Beşiktaş'tan Bebek'e Dümdüz Sahil Kaçamağı",
+                shortTitle: 'Beşiktaş → Ortaköy → Bebek',
+                start: 'Beşiktaş',
+                durationGroup: '5-6 Saat',
+                durationText: '5 Saat',
+                distance: '5.8 km',
+                slope: 'Yokuşsuz',
+                slopeBadge: '🟢 Yokuşsuz',
+                modes: ['Yokuşsuz', 'Arkadaş Grubu'],
+                hasFerry: false,
+                rating: '4.9',
+                usersCount: '3.1B',
+                transitLine: 'Beşiktaş ➔ Çırağan Yürüyüş ➔ Ortaköy ➔ Bebek',
+                heroPhoto: 'https://images.unsplash.com/photo-1527838832700-5059252407fa?auto=format&fit=crop&w=900&q=80',
+                fallbackGradient: 'from-sky-700 via-blue-800 to-slate-900',
+                stops: [
+                    {
+                        id: 'r3-s1', time: '10:00', stay: '1 sa 15 dk', type: 'sight',
+                        title: 'Beşiktaş Kahvaltıcılar Sokağı',
+                        desc: 'İstanbul’un en enerjik hafta sonu başlangıcı: sıcak pişi, bal-kaymak ve sınırsız çay.',
+                        tip: 'Hafta sonu 10:15’ten önce oturursan en popüler mekanlarda bile sıra beklemezsin.',
+                        lat: 41.0442, lng: 29.0055,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 6 dk • Sahile iniş' }
+                    },
+                    {
+                        id: 'r3-s2', time: '11:30', stay: '45 dk', type: 'sight',
+                        title: 'Dolmabahçe Saat Kulesi & Deniz Müzesi',
+                        desc: 'Barok mimarili saat kulesi, Boğaz’a açılan saray bahçesi ve tarihi saltanat kayıkları.',
+                        tip: 'Saat Kulesi avlusundaki kafede kısa bir mola verip Boğaz’ın en sakin köşesini izleyebilirsin.',
+                        lat: 41.0419, lng: 29.0058,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 22 dk • Çırağan çınar ağaçları altında' }
+                    },
+                    {
+                        id: 'r3-s3', time: '12:30', stay: '50 dk', type: 'sight',
+                        title: 'Ortaköy Meydanı & Büyük Mecidiye Camii',
+                        desc: 'Boğaz Köprüsü’nün hemen altında, suyun kıyısında yükselen zarif cami ve meydan.',
+                        tip: 'En iyi fotoğraf açısı caminin sol tarafındaki küçük iskele uzantısıdır.',
+                        lat: 41.0474, lng: 29.0268,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 2 dk • Meydan içi' }
+                    },
+                    {
+                        id: 'r3-s4', time: '13:30', stay: '1 sa', type: 'mola',
+                        title: 'Yol Üstü Ortaköy Molası',
+                        desc: 'Boğaz esintisine karşı bütçene göre 3 farklı mola seçeneği:',
+                        tip: 'Kumpir veya waffle alıp meydandaki taş basamaklarda oturmak Ortaköy’ün olmazsa olmazıdır.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'Ortaköy Kumpirciler', budget: '₺ Ekonomik', dist: '80 m', specialty: 'Bol malzemeli sıcak kumpir & taze waffle', lat: 41.0478, lng: 29.0264 },
+                            { name: 'The House Cafe Ortaköy', budget: '₺₺₺ Keyif', dist: '110 m', specialty: 'Denize sıfır terasta öğle yemeği ve kokteyl', lat: 41.0471, lng: 29.0273 },
+                            { name: 'Sahil Çay Bahçesi', budget: '₺ Ekonomik', dist: '130 m', specialty: 'Köprü manzaralı ince belli çay ve tost', lat: 41.0482, lng: 29.0278 }
+                        ],
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Sahil Yürüyüşü • 35 dk • Kuruçeşme → Arnavutköy → Bebek' }
+                    },
+                    {
+                        id: 'r3-s5', time: '15:00', stay: '1 sa', type: 'sight',
+                        title: 'Bebek Sahil Parkı & Gün Batımı Kahvesi',
+                        desc: 'Yatların süzüldüğü Bebek koyu, yemyeşil park ve sahil boyunca huzurlu kapanış.',
+                        tip: 'Arnavutköy’ün tarihi ahşap yalılarının önünden yürüyerek Bebek’e geçmek rotanın en keyifli kısmıdır.',
+                        lat: 41.0766, lng: 29.0439,
+                        transitNext: null
+                    }
+                ]
+            },
+            {
+                id: 'galata-galataport',
+                title: "Galata'dan Aşağı: Sıfır Yokuş Beyoğlu & Galataport",
+                shortTitle: 'Galata → Kamondo → Galataport',
+                start: 'Galata',
+                durationGroup: '4 Saat',
+                durationText: '4 Saat',
+                distance: '3.1 km',
+                slope: 'Yokuş Aşağı',
+                slopeBadge: '🟢 Yokuş Aşağı',
+                modes: ['Yokuşsuz', 'Kahve & Fotoğraf'],
+                hasFerry: false,
+                rating: '4.9',
+                usersCount: '1.7B',
+                transitLine: 'Galata Kulesi ➔ Serdar-ı Ekrem ➔ Kamondo ➔ Galataport',
+                heroPhoto: 'https://images.unsplash.com/photo-1567527259232-3a7fcd490c55?auto=format&fit=crop&w=900&q=80',
+                fallbackGradient: 'from-indigo-700 via-purple-800 to-slate-900',
+                stops: [
+                    {
+                        id: 'r4-s1', time: '13:00', stay: '40 dk', type: 'sight',
+                        title: 'Galata Kulesi Meydanı',
+                        desc: 'Cenevizlilerden miras 14. yüzyıl kulesi etrafında enerji dolu başlangıç.',
+                        tip: 'Rotayı tepeden başlattığımız için buradan sonra tüm duraklar yokuş aşağı akacak — hiç yorulmayacaksın!',
+                        lat: 41.0256, lng: 28.9742,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 4 dk • Düz sokak' }
+                    },
+                    {
+                        id: 'r4-s2', time: '13:45', stay: '40 dk', type: 'sight',
+                        title: 'Serdar-ı Ekrem Butik Sokağı',
+                        desc: 'Tasarım dükkanları, Doğan Apartmanı’nın tarihi avlusu ve sakin kafe kültürü.',
+                        tip: 'Doğan Apartmanı’nın sarı cephesi önünde durup sokağın mimari dokusunu incele.',
+                        lat: 41.0264, lng: 28.9756,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yokuş Aşağı • 6 dk • Bankalar Caddesi’ne' }
+                    },
+                    {
+                        id: 'r4-s3', time: '14:30', stay: '25 dk', type: 'sight',
+                        title: 'Kamondo Merdivenleri',
+                        desc: 'Art Nouveau kıvrımlarıyla İstanbul’un en fotojenik tarihi merdivenleri.',
+                        tip: 'En ikonik kareyi yakalamak için merdivenlerin tam ortasından aşağıya doğru değil, alt sahanlıktan yukarıya doğru çek.',
+                        lat: 41.0235, lng: 28.9737,
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Yürüyüş • 4 dk • Kahve molası' }
+                    },
+                    {
+                        id: 'r4-s4', time: '15:00', stay: '1 sa', type: 'mola',
+                        title: 'Yol Üstü Kahve & Tatlı Molası',
+                        desc: 'Galata & Karaköy hattının en beğenilen 3 tatlı-kahve durağı:',
+                        tip: 'San Sebastian cheesecake veya nitelikli filtre kahve için harika bir ara durak.',
+                        selectedVenueIdx: 0,
+                        venues: [
+                            { name: 'Viyana Kahvesi Galata', budget: '₺₺ Standart', dist: '180 m', specialty: 'Kule manzaralı sıcak çikolatalı San Sebastian', lat: 41.0254, lng: 28.9746 },
+                            { name: 'Kronotrop Karaköy', budget: '₺₺ Standart', dist: '210 m', specialty: 'Özel kavrum V60 ve cold brew çeşitleri', lat: 41.0241, lng: 28.9765 },
+                            { name: 'Salt Galata Çevresi', budget: '₺ Ekonomik', dist: '70 m', specialty: 'Tarihi Osmanlı Bankası kütüphanesi & avlu kahvesi', lat: 41.0239, lng: 28.9734 }
+                        ],
+                        transitNext: { icon: 'footprints', mode: 'walk', label: '🚶 Düz Sahil Yürüyüşü • 12 dk • Tophane üzerinden' }
+                    },
+                    {
+                        id: 'r4-s5', time: '16:15', stay: '45 dk', type: 'sight',
+                        title: 'Galataport Rıhtım Yürüyüşü',
+                        desc: '1.2 km’lik kesintisiz Boğaz rıhtımı, İstanbul Modern ve gün batımı manzarası.',
+                        tip: 'İstanbul Modern’in cam terasından Tarihi Yarımada siluetini izleyerek günü bitir.',
+                        lat: 41.0268, lng: 28.9838,
+                        transitNext: null
+                    }
+                ]
+            }
+        ];
+
+        // Default Community Posts
+        const DEFAULT_TIPS = [
+            {
+                id: 't1',
+                author: 'Zeynep Karahan',
+                initials: 'ZK',
+                avatarColor: 'bg-teal-600',
+                timeAgo: '2 saat önce',
+                routeId: 'kadikoy-eminonu-karakoy',
+                routeShort: 'Kadıköy → Eminönü → Karaköy',
+                stopTitle: 'Kadıköy İskelesi & Vapur Geçişi',
+                tag: 'Gizli İpucu',
+                text: 'Şehir dışından gelen arkadaşlarımı bu rotayla gezdirdim. 10:00 vapuruna binip üst arka güverteye oturunca bütün günün havası değişti. Yokuş çıkmadan Karaköy’e kadar indik!',
+                photo: 'https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=700&q=75',
+                likes: 34,
+                liked: false
+            },
+            {
+                id: 't2',
+                author: 'Mert Aksoy',
+                initials: 'MA',
+                avatarColor: 'bg-orange-600',
+                timeAgo: '5 saat önce',
+                routeId: 'sultanahmet-balat',
+                routeShort: 'Sultanahmet → Balat',
+                stopTitle: 'Balat Merdivenli Yokuş & Kahve',
+                tag: 'Fotoğraf Noktası',
+                text: 'Saat 15:30 civarı Kırmızı Mektep’ten aşağı inerken güneş tam renkli evlere vuruyor. İncir Ağacı Kahvesi’nin üst terası çok sakin ve manzaralı.',
+                photo: '',
+                likes: 21,
+                liked: false
+            },
+            {
+                id: 't3',
+                author: 'Elif Demir',
+                initials: 'ED',
+                avatarColor: 'bg-sky-600',
+                timeAgo: 'Dün',
+                routeId: 'besiktas-bebek',
+                routeShort: 'Beşiktaş → Bebek',
+                stopTitle: 'Beşiktaş Kahvaltıcılar Sokağı',
+                tag: 'Kalabalık Uyarısı',
+                text: 'Pazar günleri 10:30’dan sonra sokakta ciddi sıra oluyor. 09:45 gibi orada olursanız hem yer bulursunuz hem de Çırağan yürüyüşü güneş tepede değilken çok keyifli oluyor.',
+                photo: '',
+                likes: 18,
+                liked: false
+            }
+        ];
+
+        // ============================================================
+        // 2. APPLICATION STATE & LOCALSTORAGE PERSISTENCE
+        // ============================================================
+        const STORAGE_KEY = 'rotakur_state_v2';
+        let appState = {
+            darkMode: false,
+            activeRouteId: 'kadikoy-eminonu-karakoy',
+            selectedStopId: 'r1-s1',
+            visitedStops: [],
+            savedRoutes: ['kadikoy-eminonu-karakoy'],
+            userName: 'Gezgin Kral',
+            tips: DEFAULT_TIPS,
+            userTipsCount: 0
+        };
+
+        let filters = { start: 'all', duration: 'all', mode: 'all' };
+        let communityFilter = 'all';
+        let currentTab = 'explore';
+        let map = null;
+        let tileLayer = null;
+        let mapMarkers = [];
+        let mapPolylines = [];
+        let isMapExpanded = false;
+        let uploadedPhotoDataUrl = '';
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState = { ...appState, ...parsed };
+                }
+            } catch (e) {
+                console.warn('LocalStorage okunamadı:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.warn('LocalStorage kaydedilemedi:', e);
+            }
+        }
+
+        // ============================================================
+        // 3. INITIALIZATION
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            applyTheme(appState.darkMode, false);
+            populateMapRouteDropdown();
+            renderExploreRoutes();
+            renderTimeline();
+            renderCommunityFeed();
+            renderProfile();
+            updateFilterPillStyles();
+            lucide.createIcons();
+        });
+
+        // ============================================================
+        // 4. THEME (DARK/LIGHT) & VIEWPORT MODE
+        // ============================================================
+        function toggleDarkMode() {
+            appState.darkMode = !appState.darkMode;
+            applyTheme(appState.darkMode, true);
+            saveState();
+        }
+
+        function applyTheme(isDark, showNotice) {
+            const html = document.documentElement;
+            if (isDark) {
+                html.classList.add('dark');
+                html.classList.remove('light');
+            } else {
+                html.classList.remove('dark');
+                html.classList.add('light');
+            }
+            updateMapTileLayer();
+            lucide.createIcons();
+            if (showNotice) showToast(isDark ? 'Gece Modu aktif' : 'Gündüz Modu aktif');
+        }
+
+        function toggleViewportMode() {
+            const body = document.body;
+            const textEl = document.getElementById('viewport-toggle-text');
+            const statusBar = document.getElementById('status-bar');
+            if (body.classList.contains('preview-mode')) {
+                body.classList.remove('preview-mode');
+                body.classList.add('fullscreen-mode');
+                textEl.textContent = 'Mobil Önizleme';
+                if (statusBar) statusBar.classList.add('sm:hidden');
+            } else {
+                body.classList.remove('fullscreen-mode');
+                body.classList.add('preview-mode');
+                textEl.textContent = 'Tam Ekran';
+                if (statusBar) statusBar.classList.remove('sm:hidden');
+            }
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 260);
+            }
+        }
+
+        // ============================================================
+        // 5. TAB NAVIGATION
+        // ============================================================
+        function switchTab(tab) {
+            currentTab = tab;
+            ['explore', 'map', 'community', 'profile'].forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                const nav = document.getElementById(`nav-${t}`);
+                if (t === tab) {
+                    sec.classList.remove('hidden');
+                    nav.classList.add('text-bosphorus', 'bg-teal-50', 'dark:bg-teal-500/15');
+                    nav.classList.remove('text-slate-400', 'dark:text-slate-500');
+                } else {
+                    sec.classList.add('hidden');
+                    nav.classList.remove('text-bosphorus', 'bg-teal-50', 'dark:bg-teal-500/15');
+                    nav.classList.add('text-slate-400', 'dark:text-slate-500');
+                }
+            });
+
+            if (tab === 'map') {
+                setTimeout(() => {
+                    if (!map) {
+                        initLeafletMap();
+                    } else {
+                        map.invalidateSize();
+                        fitMapToActiveRoute();
+                    }
+                }, 80);
+            } else if (tab === 'profile') {
+                renderProfile();
+            }
+        }
+
+        // ============================================================
+        // 6. TAB 1: KEŞFET & FILTERS
+        // ============================================================
+        function setFilter(key, val) {
+            filters[key] = val;
+            updateFilterPillStyles();
+            renderExploreRoutes();
+        }
+
+        function updateFilterPillStyles() {
+            ['start', 'duration', 'mode'].forEach(key => {
+                const group = document.getElementById(`filter-${key}-group`);
+                if (!group) return;
+                group.querySelectorAll('.filter-pill').forEach(btn => {
+                    if (btn.dataset.val === filters[key]) {
+                        btn.className = 'filter-pill px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition active:scale-95 bg-slate-900 dark:bg-bosphorus text-white shadow-xs';
+                    } else {
+                        btn.className = 'filter-pill px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition active:scale-95 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700';
+                    }
+                });
+            });
+        }
+
+        function applyQuickCollection(type) {
+            filters = { start: 'all', duration: 'all', mode: 'all' };
+            if (type === 'Yokuşsuz') filters.mode = 'Yokuşsuz';
+            if (type === 'Misafir Turu') filters.mode = 'Misafir Turu';
+            if (type === 'Vapur') filters.start = 'Kadıköy';
+            updateFilterPillStyles();
+            renderExploreRoutes();
+            showToast(`"${type}" koleksiyonu filtrelendi`);
+        }
+
+        function resetAllFilters() {
+            filters = { start: 'all', duration: 'all', mode: 'all' };
+            updateFilterPillStyles();
+            renderExploreRoutes();
+        }
+
+        function renderExploreRoutes() {
+            const matched = ROUTES.filter(r => {
+                if (filters.start !== 'all' && r.start !== filters.start) return false;
+                if (filters.duration !== 'all' && r.durationGroup !== filters.duration) return false;
+                if (filters.mode !== 'all' && !r.modes.includes(filters.mode)) return false;
+                return true;
+            });
+
+            const matchPill = document.getElementById('live-match-pill');
+            const resetBtn = document.getElementById('reset-filter-btn');
+            const isFiltered = filters.start !== 'all' || filters.duration !== 'all' || filters.mode !== 'all';
+
+            matchPill.textContent = `${matched.length} rota eşleşti`;
+            resetBtn.classList.toggle('hidden', !isFiltered);
+
+            const listToShow = matched.length > 0 ? matched : ROUTES;
+            const container = document.getElementById('explore-routes-list');
+
+            container.innerHTML = listToShow.map(r => {
+                const isSaved = appState.savedRoutes.includes(r.id);
+                return `
+                    <article class="bg-white dark:bg-slateCard rounded-[26px] overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.07] shadow-soft transition hover:shadow-float">
+                        <!-- Hero Image with Guaranteed Gradient Fallback -->
+                        <div class="relative h-44 bg-gradient-to-br ${r.fallbackGradient} overflow-hidden">
+                            <img src="${r.heroPhoto}" alt="${r.title}" loading="lazy"
+                                onerror="this.style.display='none'"
+                                class="w-full h-full object-cover transition duration-500 hover:scale-105">
+                            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent"></div>
+
+                            <!-- Top Badges -->
+                            <div class="absolute top-3 left-3 right-3 flex items-center justify-between">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-md text-slate-900 text-[11px] font-extrabold tabular-nums shadow-xs">
+                                        ${r.durationText}
+                                    </span>
+                                    <span class="px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-md text-white text-[11px] font-bold">
+                                        ${r.slopeBadge}
+                                    </span>
+                                </div>
+                                <button onclick="toggleSaveRoute('${r.id}')" aria-label="Kaydet"
+                                    class="w-9 h-9 rounded-full bg-white/90 dark:bg-slate-900/80 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-90 transition">
+                                    <i data-lucide="heart" class="w-4 h-4 ${isSaved ? 'text-rose-500 fill-rose-500' : 'text-slate-600 dark:text-slate-300'}"></i>
+                                </button>
+                            </div>
+
+                            <!-- Bottom Title on Image -->
+                            <div class="absolute bottom-3 left-3.5 right-3.5 text-white">
+                                <div class="text-[11px] font-semibold text-teal-300 mb-0.5 flex items-center gap-1.5">
+                                    <span>${r.transitLine}</span>
+                                </div>
+                                <h4 class="text-[16px] font-extrabold leading-snug drop-shadow-xs">${r.title}</h4>
+                            </div>
+                        </div>
+
+                        <!-- Card Footer -->
+                        <div class="p-3.5 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 font-semibold tabular-nums">
+                                <span class="flex items-center gap-1">
+                                    <i data-lucide="footprints" class="w-3.5 h-3.5 text-bosphorus"></i>
+                                    ${r.distance}
+                                </span>
+                                <span class="flex items-center gap-1">
+                                    <i data-lucide="star" class="w-3.5 h-3.5 text-amber-500 fill-amber-500"></i>
+                                    ${r.rating} <span class="text-slate-400 font-normal">(${r.usersCount})</span>
+                                </span>
+                            </div>
+                            <button onclick="openRouteOnMap('${r.id}')"
+                                class="px-4 py-2.5 rounded-2xl bg-bosphorus hover:bg-teal-700 text-white text-xs font-extrabold shadow-md shadow-teal-600/20 flex items-center gap-1.5 active:scale-95 transition">
+                                <span>Rotayı Başlat</span>
+                                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleSaveRoute(routeId) {
+            const idx = appState.savedRoutes.indexOf(routeId);
+            if (idx > -1) {
+                appState.savedRoutes.splice(idx, 1);
+                showToast('Rota kayıtlardan çıkarıldı');
+            } else {
+                appState.savedRoutes.push(routeId);
+                showToast('Rota profiline kaydedildi ❤️');
+            }
+            saveState();
+            renderExploreRoutes();
+            if (currentTab === 'profile') renderProfile();
+        }
+
+        function openRouteOnMap(routeId) {
+            appState.activeRouteId = routeId;
+            const route = getActiveRoute();
+            appState.selectedStopId = route.stops[0].id;
+            saveState();
+            document.getElementById('map-route-selector').value = routeId;
+            renderTimeline();
+            switchTab('map');
+            if (map) {
+                renderMapLayers();
+            }
+            showToast(`"${route.shortTitle}" haritada açıldı`);
+        }
+
+        // ============================================================
+        // 7. TAB 2: INTERACTIVE LEAFLET MAP & TIMELINE
+        // ============================================================
+        function getActiveRoute() {
+            return ROUTES.find(r => r.id === appState.activeRouteId) || ROUTES[0];
+        }
+
+        function getStopCoords(stop) {
+            if (stop.type === 'mola' && stop.venues) {
+                const v = stop.venues[stop.selectedVenueIdx || 0];
+                return [v.lat, v.lng];
+            }
+            return [stop.lat, stop.lng];
+        }
+
+        function populateMapRouteDropdown() {
+            const sel = document.getElementById('map-route-selector');
+            sel.innerHTML = ROUTES.map(r => `<option value="${r.id}">${r.shortTitle}</option>`).join('');
+            sel.value = appState.activeRouteId;
+        }
+
+        function selectRouteFromDropdown(routeId) {
+            appState.activeRouteId = routeId;
+            const route = getActiveRoute();
+            appState.selectedStopId = route.stops[0].id;
+            saveState();
+            renderTimeline();
+            renderMapLayers();
+        }
+
+        function initLeafletMap() {
+            map = L.map('leaflet-map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([41.015, 28.98], 13);
+
+            updateMapTileLayer();
+            renderMapLayers();
+        }
+
+        function updateMapTileLayer() {
+            if (!map) return;
+            if (tileLayer) map.removeLayer(tileLayer);
+
+            const url = appState.darkMode
+                ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+
+            tileLayer = L.tileLayer(url, { maxZoom: 19 }).addTo(map);
+        }
+
+        function renderMapLayers() {
+            if (!map) return;
+            mapMarkers.forEach(m => map.removeLayer(m));
+            mapPolylines.forEach(p => map.removeLayer(p));
+            mapMarkers = [];
+            mapPolylines = [];
+
+            const route = getActiveRoute();
+            document.getElementById('map-stats-pill').textContent = `${route.durationText} • ${route.distance} • ${route.slope}`;
+
+            const coordsList = [];
+
+            route.stops.forEach((stop, index) => {
+                const coords = getStopCoords(stop);
+                coordsList.push(coords);
+
+                const isDone = appState.visitedStops.includes(stop.id);
+                const isSelected = appState.selectedStopId === stop.id;
+                const isMola = stop.type === 'mola';
+
+                let pinClass = 'rk-pin-sight';
+                let pinContent = `${index + 1}`;
+                if (isDone) {
+                    pinClass = 'rk-pin-done';
+                    pinContent = '✓';
+                } else if (isMola) {
+                    pinClass = 'rk-pin-mola';
+                    pinContent = '🍽';
+                }
+
+                const pulseHtml = isSelected
+                    ? `<div class="rk-pulse-ring ${isMola ? 'rk-pulse-mola' : ''}"></div>`
+                    : '';
+
+                const icon = L.divIcon({
+                    className: '',
+                    html: `<div class="rk-pin-wrap">${pulseHtml}<div class="rk-pin ${pinClass}">${pinContent}</div></div>`,
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 18]
+                });
+
+                const venueTitle = isMola && stop.venues ? stop.venues[stop.selectedVenueIdx || 0].name : stop.title;
+
+                const marker = L.marker(coords, { icon })
+                    .addTo(map)
+                    .bindPopup(`
+                        <div class="min-w-[160px]">
+                            <div class="text-[11px] font-bold text-teal-600 dark:text-teal-400 tabular-nums">${stop.time} • ${stop.stay}</div>
+                            <div class="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5">${venueTitle}</div>
+                            <a href="https://www.google.com/maps/dir/?api=1&destination=${coords[0]},${coords[1]}" target="_blank" rel="noopener"
+                               class="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline">
+                               Google Haritalar'da Yol Tarifi →
+                            </a>
+                        </div>
+                    `);
+
+                marker.on('click', () => {
+                    appState.selectedStopId = stop.id;
+                    highlightTimelineCard(stop.id);
+                });
+
+                mapMarkers.push(marker);
+            });
+
+            // Polylines between stops
+            for (let i = 0; i < coordsList.length - 1; i++) {
+                const nextTransit = route.stops[i].transitNext;
+                const isTransit = nextTransit && nextTransit.mode === 'ferry';
+                const poly = L.polyline([coordsList[i], coordsList[i + 1]], {
+                    color: isTransit ? '#0284C7' : '#0D9488',
+                    weight: isTransit ? 4 : 4.5,
+                    opacity: 0.9,
+                    dashArray: isTransit ? '8, 8' : null,
+                    className: isTransit ? 'ferry-polyline' : ''
+                }).addTo(map);
+                mapPolylines.push(poly);
+            }
+
+            fitMapToActiveRoute();
+        }
+
+        function fitMapToActiveRoute() {
+            if (!map || mapMarkers.length === 0) return;
+            const group = new L.featureGroup(mapMarkers);
+            map.fitBounds(group.getBounds().pad(0.22));
+        }
+
+        function focusStop(stopId, index) {
+            appState.selectedStopId = stopId;
+            const route = getActiveRoute();
+            const stop = route.stops[index];
+            const coords = getStopCoords(stop);
+            renderMapLayers();
+            if (map) {
+                map.flyTo(coords, 15.5, { duration: 0.7 });
+                setTimeout(() => {
+                    if (mapMarkers[index]) mapMarkers[index].openPopup();
+                }, 400);
+            }
+        }
+
+        function highlightTimelineCard(stopId) {
+            const el = document.getElementById(`timeline-card-${stopId}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('ring-2', 'ring-bosphorus');
+                setTimeout(() => el.classList.remove('ring-2', 'ring-bosphorus'), 1500);
+            }
+        }
+
+        function toggleMapSize() {
+            const box = document.getElementById('map-container-box');
+            const btn = document.getElementById('map-expand-pill');
+            isMapExpanded = !isMapExpanded;
+
+            if (isMapExpanded) {
+                box.classList.remove('h-[42%]');
+                box.classList.add('h-[70%]');
+                btn.innerHTML = `<i data-lucide="minimize-2" class="w-3.5 h-3.5 text-bosphorus"></i><span>Haritayı Küçült</span>`;
+            } else {
+                box.classList.remove('h-[70%]');
+                box.classList.add('h-[42%]');
+                btn.innerHTML = `<i data-lucide="maximize-2" class="w-3.5 h-3.5 text-bosphorus"></i><span>Haritayı Büyüt</span>`;
+            }
+            lucide.createIcons();
+            setTimeout(() => { if (map) map.invalidateSize(); }, 320);
+        }
+
+        function renderTimeline() {
+            const route = getActiveRoute();
+            const container = document.getElementById('timeline-container');
+
+            // Update Progress Bar
+            const total = route.stops.length;
+            const doneCount = route.stops.filter(s => appState.visitedStops.includes(s.id)).length;
+            const pct = Math.round((doneCount / total) * 100);
+            document.getElementById('progress-label').textContent = `${total} duraktan ${doneCount}'i gezildi`;
+            document.getElementById('progress-percent').textContent = `%${pct}`;
+            document.getElementById('progress-fill').style.width = `${pct}%`;
+
+            container.innerHTML = route.stops.map((stop, idx) => {
+                const isDone = appState.visitedStops.includes(stop.id);
+                const isMola = stop.type === 'mola';
+                const coords = getStopCoords(stop);
+
+                // Inline Meal / Coffee Selector for Mola Stops
+                let venuesHtml = '';
+                if (isMola && stop.venues) {
+                    const activeIdx = stop.selectedVenueIdx || 0;
+                    const activeVenue = stop.venues[activeIdx];
+                    venuesHtml = `
+                        <div class="mt-3 pt-2.5 border-t border-orange-200/60 dark:border-orange-500/20">
+                            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                                ${stop.venues.map((v, vIdx) => {
+                                    const active = vIdx === activeIdx;
+                                    return `
+                                        <button onclick="event.stopPropagation(); selectMolaVenue('${stop.id}', ${vIdx})"
+                                            class="shrink-0 text-left px-3 py-2 rounded-2xl border transition active:scale-95 ${
+                                                active
+                                                ? 'bg-terracotta text-white border-terracotta shadow-sm'
+                                                : 'bg-orange-50/70 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-orange-200/70 dark:border-slate-700'
+                                            }">
+                                            <div class="text-xs font-extrabold whitespace-nowrap">${v.name}</div>
+                                            <div class="text-[10px] font-semibold mt-0.5 ${active ? 'text-orange-100' : 'text-slate-500 dark:text-slate-400'}">
+                                                ${v.budget} • ${v.dist}
+                                            </div>
+                                        </button>
+                                    `;
+                                }).join('')}
+                            </div>
+                            <div class="mt-2 px-3 py-2 rounded-xl bg-orange-50/80 dark:bg-orange-500/10 text-[11px] text-orange-950 dark:text-orange-200 font-medium flex items-center gap-2">
+                                <span class="text-sm">✨</span>
+                                <span><strong>${activeVenue.name}:</strong> ${activeVenue.specialty}</span>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Transit Connector Chip
+                const transitHtml = stop.transitNext ? `
+                    <div class="flex items-center gap-2.5 pl-5 py-1.5">
+                        <div class="w-0.5 h-6 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                            stop.transitNext.mode === 'ferry'
+                            ? 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300'
+                            : 'bg-slate-200/75 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }">
+                            ${stop.transitNext.label}
+                        </span>
+                    </div>
+                ` : '';
+
+                return `
+                    <div>
+                        <div id="timeline-card-${stop.id}" onclick="focusStop('${stop.id}', ${idx})"
+                            class="bg-white dark:bg-slateCard rounded-[22px] p-4 border transition cursor-pointer shadow-soft ${
+                                isMola
+                                ? 'border-orange-300/80 dark:border-orange-500/35'
+                                : 'border-slate-900/[0.06] dark:border-white/[0.07]'
+                            } ${isDone ? 'opacity-70' : ''}">
+
+                            <div class="flex items-start justify-between gap-2.5">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <div class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold tabular-nums shrink-0 ${
+                                        isDone
+                                        ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                        : isMola
+                                            ? 'bg-orange-100 dark:bg-orange-500/20 text-terracotta dark:text-orange-300'
+                                            : 'bg-teal-50 dark:bg-teal-500/15 text-bosphorus dark:text-teal-300'
+                                    }">
+                                        ${stop.time}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider ${isMola ? 'text-terracotta' : 'text-slate-400 dark:text-slate-500'}">
+                                            ${isMola ? '🍽️ Yol Üstü Mola' : `Durak ${idx + 1}`} • ${stop.stay}
+                                        </div>
+                                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white leading-snug mt-0.5 ${isDone ? 'line-through' : ''}">
+                                            ${stop.title}
+                                        </h3>
+                                    </div>
+                                </div>
+
+                                <!-- Visited Toggle -->
+                                <button onclick="event.stopPropagation(); toggleStopVisited('${stop.id}')"
+                                    class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 transition active:scale-95 ${
+                                        isDone
+                                        ? 'bg-emerald-500 text-white shadow-xs'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-teal-50 dark:hover:bg-teal-500/20'
+                                    }">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                    <span>${isDone ? 'Gezildi' : 'Tamamla'}</span>
+                                </button>
+                            </div>
+
+                            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-2">${stop.desc}</p>
+
+                            <!-- Local Pro Tip -->
+                            <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/60 dark:border-amber-500/20 text-[11px] text-amber-950 dark:text-amber-200 flex items-start gap-2">
+                                <span class="shrink-0">💡</span>
+                                <span><strong>Yerel İpucu:</strong> ${stop.tip}</span>
+                            </div>
+
+                            ${venuesHtml}
+
+                            <!-- Footer Actions -->
+                            <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                                    <i data-lucide="map-pin" class="w-3 h-3"></i> Haritada göster
+                                </span>
+                                <a href="https://www.google.com/maps/dir/?api=1&destination=${coords[0]},${coords[1]}" target="_blank" rel="noopener"
+                                    onclick="event.stopPropagation()"
+                                    class="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1">
+                                    <i data-lucide="navigation" class="w-3 h-3"></i>
+                                    <span>Yol Tarifi</span>
+                                </a>
+                            </div>
+                        </div>
+                        ${transitHtml}
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleStopVisited(stopId) {
+            const idx = appState.visitedStops.indexOf(stopId);
+            if (idx > -1) {
+                appState.visitedStops.splice(idx, 1);
+            } else {
+                appState.visitedStops.push(stopId);
+                showToast('Harika! Durak gezildi olarak işaretlendi ✓');
+            }
+            saveState();
+            renderTimeline();
+            renderMapLayers();
+        }
+
+        function selectMolaVenue(stopId, venueIdx) {
+            const route = getActiveRoute();
+            const stop = route.stops.find(s => s.id === stopId);
+            if (!stop || !stop.venues) return;
+            stop.selectedVenueIdx = venueIdx;
+            appState.selectedStopId = stopId;
+            renderTimeline();
+            renderMapLayers();
+            const v = stop.venues[venueIdx];
+            if (map) map.flyTo([v.lat, v.lng], 16, { duration: 0.65 });
+            showToast(`Mola pini güncellendi: ${v.name}`);
+        }
+
+        // ============================================================
+        // 8. TAB 3: TOPLULUK & PHOTO UPLOAD MODAL
+        // ============================================================
+        function filterCommunity(tag) {
+            communityFilter = tag;
+            document.querySelectorAll('#community-tag-filters .comm-pill').forEach(btn => {
+                if (btn.dataset.tag === tag) {
+                    btn.className = 'comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition bg-slate-900 dark:bg-bosphorus text-white';
+                } else {
+                    btn.className = 'comm-pill px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition bg-white dark:bg-slateCard text-slate-600 dark:text-slate-300 border border-slate-900/[0.06] dark:border-white/[0.08]';
+                }
+            });
+            renderCommunityFeed();
+        }
+
+        function renderCommunityFeed() {
+            const feed = document.getElementById('community-feed-list');
+            const items = communityFilter === 'all'
+                ? appState.tips
+                : appState.tips.filter(t => t.tag === communityFilter);
+
+            if (items.length === 0) {
+                feed.innerHTML = `<div class="text-center py-10 text-xs text-slate-500">Bu kategoride henüz ipucu yok. İlk paylaşımı sen yap!</div>`;
+                return;
+            }
+
+            feed.innerHTML = items.map(post => `
+                <article class="bg-white dark:bg-slateCard rounded-[24px] overflow-hidden border border-slate-900/[0.06] dark:border-white/[0.07] shadow-soft">
+                    ${post.photo ? `
+                        <div class="h-44 w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <img src="${post.photo}" alt="${post.stopTitle}" class="w-full h-full object-cover" onerror="this.parentElement.style.display='none'">
+                        </div>
+                    ` : ''}
+                    <div class="p-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-full ${post.avatarColor} text-white text-xs font-extrabold flex items-center justify-center">
+                                    ${post.initials}
+                                </div>
+                                <div>
+                                    <div class="text-xs font-extrabold text-slate-900 dark:text-white">${post.author}</div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400">${post.timeAgo} • ${post.stopTitle}</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-500/15 text-bosphorus dark:text-teal-300 text-[10px] font-bold">
+                                ${post.tag}
+                            </span>
+                        </div>
+
+                        <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${post.text}</p>
+
+                        <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                            <button onclick="toggleLikeTip('${post.id}')"
+                                class="flex items-center gap-1.5 text-xs font-bold ${post.liked ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400'} active:scale-90 transition">
+                                <i data-lucide="heart" class="w-4 h-4 ${post.liked ? 'fill-rose-500' : ''}"></i>
+                                <span class="tabular-nums">${post.likes}</span>
+                            </button>
+                            <button onclick="openRouteOnMap('${post.routeId}')"
+                                class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-500/20 text-slate-800 dark:text-slate-200 hover:text-bosphorus text-[11px] font-bold flex items-center gap-1.5 transition">
+                                <i data-lucide="map" class="w-3.5 h-3.5"></i>
+                                <span>Rotayı Aç</span>
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleLikeTip(tipId) {
+            const tip = appState.tips.find(t => t.id === tipId);
+            if (!tip) return;
+            tip.liked = !tip.liked;
+            tip.likes += tip.liked ? 1 : -1;
+            saveState();
+            renderCommunityFeed();
+        }
+
+        function openTipModal() {
+            const routeSel = document.getElementById('tip-route-select');
+            routeSel.innerHTML = ROUTES.map(r => `<option value="${r.id}">${r.shortTitle}</option>`).join('');
+            routeSel.value = appState.activeRouteId;
+            populateTipStops();
+            document.getElementById('tip-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeTipModal() {
+            document.getElementById('tip-modal').classList.add('hidden');
+        }
+
+        function populateTipStops() {
+            const rId = document.getElementById('tip-route-select').value;
+            const route = ROUTES.find(r => r.id === rId) || ROUTES[0];
+            const stopSel = document.getElementById('tip-stop-select');
+            stopSel.innerHTML = route.stops.map(s => `<option value="${s.title}">${s.title}</option>`).join('');
+        }
+
+        function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                uploadedPhotoDataUrl = e.target.result;
+                document.getElementById('photo-preview-img').src = uploadedPhotoDataUrl;
+                document.getElementById('photo-preview-wrap').classList.remove('hidden');
+                document.getElementById('upload-label-text').textContent = 'Fotoğraf Değiştir';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearPhotoUpload() {
+            uploadedPhotoDataUrl = '';
+            document.getElementById('tip-photo-input').value = '';
+            document.getElementById('photo-preview-wrap').classList.add('hidden');
+            document.getElementById('upload-label-text').textContent = 'Galeriden Fotoğraf Seç';
+        }
+
+        function submitNewTip() {
+            const text = document.getElementById('tip-text-input').value.trim();
+            if (!text) {
+                showToast('Lütfen kısa bir ipucu yaz');
+                return;
+            }
+            const routeId = document.getElementById('tip-route-select').value;
+            const route = ROUTES.find(r => r.id === routeId) || ROUTES[0];
+            const stopTitle = document.getElementById('tip-stop-select').value;
+            const tag = document.getElementById('tip-tag-select').value;
+            const name = appState.userName || 'Gezgin';
+            const initials = name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+            const newTip = {
+                id: 't-' + Date.now(),
+                author: name,
+                initials: initials || 'GK',
+                avatarColor: 'bg-bosphorus',
+                timeAgo: 'Az önce',
+                routeId: route.id,
+                routeShort: route.shortTitle,
+                stopTitle,
+                tag,
+                text,
+                photo: uploadedPhotoDataUrl,
+                likes: 1,
+                liked: true
+            };
+
+            appState.tips.unshift(newTip);
+            appState.userTipsCount = (appState.userTipsCount || 0) + 1;
+            saveState();
+
+            document.getElementById('tip-text-input').value = '';
+            clearPhotoUpload();
+            closeTipModal();
+            filterCommunity('all');
+            showToast('İpucun toplulukla paylaşıldı! 🎉');
+        }
+
+        // ============================================================
+        // 9. TAB 4: PROFİL & EXPLORER PASSPORT
+        // ============================================================
+        function renderProfile() {
+            const nameInput = document.getElementById('profile-name-input');
+            nameInput.value = appState.userName;
+            const initials = appState.userName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'GK';
+            document.getElementById('profile-avatar-initials').textContent = initials;
+
+            const visitedCount = appState.visitedStops.length;
+            document.getElementById('stat-visited').textContent = visitedCount;
+            document.getElementById('stat-saved').textContent = appState.savedRoutes.length;
+            document.getElementById('stat-tips').textContent = appState.userTipsCount || 0;
+
+            // Dynamic Explorer Level
+            let levelText = '🧭 Semt Meraklısı';
+            if (visitedCount >= 10) levelText = '👑 İstanbul Üstadı';
+            else if (visitedCount >= 4) levelText = '⛴️ Boğaz Gezgini';
+            document.getElementById('explorer-level-badge').textContent = levelText;
+
+            // Saved Routes List
+            const savedListEl = document.getElementById('saved-routes-list');
+            const savedObjs = ROUTES.filter(r => appState.savedRoutes.includes(r.id));
+
+            if (savedObjs.length === 0) {
+                savedListEl.innerHTML = `
+                    <div class="bg-white dark:bg-slateCard rounded-2xl p-5 text-center border border-slate-900/[0.06] dark:border-white/[0.07]">
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Henüz kayıtlı rotan yok. Keşfet sekmesinden kalp ikonuna basarak ekleyebilirsin.</p>
+                    </div>
+                `;
+            } else {
+                savedListEl.innerHTML = savedObjs.map(r => `
+                    <div class="bg-white dark:bg-slateCard rounded-2xl p-3.5 border border-slate-900/[0.06] dark:border-white/[0.07] shadow-xs flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">${r.shortTitle}</div>
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">${r.durationText} • ${r.distance} • ${r.slopeBadge}</div>
+                        </div>
+                        <button onclick="openRouteOnMap('${r.id}')"
+                            class="px-3 py-2 rounded-xl bg-teal-50 dark:bg-teal-500/15 text-bosphorus dark:text-teal-300 text-xs font-extrabold shrink-0 active:scale-95 transition">
+                            Haritada Aç
+                        </button>
+                    </div>
+                `).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function saveProfileName(val) {
+            appState.userName = val.trim() || 'Gezgin Kral';
+            saveState();
+            renderProfile();
+            showToast('Kaşif adın güncellendi');
+        }
+
+        function resetProgress() {
+            appState.visitedStops = [];
+            saveState();
+            renderTimeline();
+            renderMapLayers();
+            renderProfile();
+            showToast('Gezilen durak ilerlemesi sıfırlandı');
+        }
+
+        // ============================================================
+        // 10. TOAST HELPER
+        // ============================================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toast-el');
+            document.getElementById('toast-text').textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+        }
+    </script>
+    <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js');
+    });
+  }
+</script>
+</body>
+</html>

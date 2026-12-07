@@ -1,0 +1,17 @@
+{
+  "name": "RotaKur - İstanbul Gezi Asistanı",
+  "short_name": "RotaKur",
+  "description": "Saatli, haritalı ve yol üstü molalı İstanbul gezi rotaları",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#1E3A5F",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
