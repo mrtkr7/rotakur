@@ -1,5 +1,26 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// İstanbul ili coğrafi sınır kontrolü (Silivri - Şile / Adalar - Karadeniz kıyısı)
+function isInsideIstanbul(lat, lng) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) {
+        return false;
+    }
+    return lat >= 40.75 && lat <= 41.45 && lng >= 27.95 && lng <= 29.96;
+}
+
+function validateRouteCoordinates(route) {
+    if (!route || !Array.isArray(route.stops) || route.stops.length === 0) return false;
+    for (const stop of route.stops) {
+        if (stop.type === 'mola' && Array.isArray(stop.venues) && stop.venues.length > 0) {
+            const firstVenue = stop.venues[0];
+            if (!isInsideIstanbul(firstVenue.lat, firstVenue.lng)) return false;
+        } else {
+            if (!isInsideIstanbul(stop.lat, stop.lng)) return false;
+        }
+    }
+    return true;
+}
+
 module.exports = async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -29,18 +50,25 @@ module.exports = async function handler(req, res) {
             ? `\nTEKRAR YASAĞI: Bu durakları kesinlikle tekrar önerme, farklı yerler seç: ${excludeStops.join(', ')}`
             : '';
 
-        const prompt = `Sen İstanbul'u ve Türkiye'yi çok iyi bilen uzman bir gezi rota mimarısın.
-İstek:
+        const prompt = `Sen sadece İSTANBUL için çalışan uzman bir gezi rota mimarısın.
+
+KRİTİK BÖLGE KURALI:
+- Kullanıcı yalnızca İSTANBUL il sınırları içindeki semt, ilçe veya mekanları (Avrupa Yakası, Anadolu Yakası, Adalar, Şile, Polonezköy, Riva vb. dahil) yazabilir.
+- Eğer kullanıcının isteği İstanbul dışındaki başka bir şehri, ülkeyi veya şehirlerarası bir yolculuğu içeriyorsa (örneğin "Van'dan İstanbul'a", "Ankara", "İzmir", "Bursa", "Sapanca", "Kapadokya", "Paris" gibi), KESİNLİKLE rota üretme ve SADECE şu JSON'u dön:
+{"outOfIstanbul": true, "message": "RotaKur şu an sadece İstanbul içi rotalar üretiyor. Lütfen İstanbul'dan bir semt veya güzergah yaz (Örn: Kadıköy'den Balat'a)."}
+
+Kullanıcı İsteği:
 - Bölge/Güzergah: ${place}
 - Süre: ${duration} (Toplam ${stopCount} durak; 1 veya 2 tanesi yemek/kahve 'mola' durağı olsun)
 - Mod: ${vibe} | Kiminle: ${group} | Not: ${notes || 'Yok'}${excludeText}
 
-Kurallar:
-1. Durakları coğrafi olarak mantıklı ve yokuş aşağı/düz akacak sıraya diz.
-2. Gerçek mekan isimleri ve doğru ondalık enlem/boylam (lat, lng) ver.
-3. 'mola' duraklarında yürüme mesafesinde 3 gerçek mekan (venues) ve bütçe ('₺ Ekonomik', '₺₺ Standart', '₺₺₺ Keyif') ekle.
+İstanbul İçi Kurallar:
+1. Tüm duraklar %100 İstanbul sınırları içinde olmalı; coğrafi olarak mantıklı ve mümkünse yokuş aşağı/düz akacak sıraya diz.
+2. Gerçek mekan isimleri ve İstanbul içine ait doğru ondalık enlem/boylam (lat, lng) ver.
+3. 'mola' duraklarında yürüme mesafesinde 3 gerçek İstanbul mekanı (venues) ve bütçe ('₺ Ekonomik', '₺₺ Standart', '₺₺₺ Keyif') ekle.
 4. Sadece aşağıdaki JSON formatında yanıt dön:
 {
+  "outOfIstanbul": false,
   "title": "Rota başlığı",
   "shortTitle": "Başlangıç → Bitiş",
   "start": "Başlangıç semti",
@@ -82,7 +110,6 @@ Kurallar:
   ]
 }`;
 
-        // Yoğunluk (503) durumunda sırayla denenecek model ve bekleme zinciri
         const attempts = [
             { model: 'gemini-3.5-flash-lite', delay: 0 },
             { model: 'gemini-3.5-flash', delay: 300 },
@@ -91,7 +118,6 @@ Kurallar:
         ];
 
         let route = null;
-        let lastError = 'Yapay zeka sunucusu şu an yoğun.';
 
         for (const step of attempts) {
             if (step.delay > 0) await sleep(step.delay);
@@ -112,10 +138,7 @@ Kurallar:
                 });
 
                 const apiData = await apiRes.json();
-                if (!apiRes.ok) {
-                    lastError = apiData?.error?.message || `HTTP ${apiRes.status}`;
-                    continue; // Hata varsa kullanıcıya göstermeden sonraki denemeye geç
-                }
+                if (!apiRes.ok) continue;
 
                 const rawText = apiData?.candidates?.[0]?.content?.parts?.[0]?.text;
                 if (!rawText) continue;
@@ -123,13 +146,24 @@ Kurallar:
                 const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
                 const parsed = JSON.parse(cleanJson);
 
-                if (parsed && Array.isArray(parsed.stops) && parsed.stops.length > 0) {
-                    route = parsed;
-                    break; // Başarılı rota alındı, döngüden çık
+                // 1. Katman: Yapay zeka İstanbul dışı tespit ettiyse anında reddet
+                if (parsed && parsed.outOfIstanbul === true) {
+                    return res.status(400).json({
+                        error: parsed.message || 'RotaKur şu an sadece İstanbul içi rotalar üretiyor. Lütfen İstanbul’dan bir semt yaz.'
+                    });
                 }
-            } catch (e) {
-                lastError = e.message;
-            }
+
+                // 2. Katman: Koordinat duvarı kontrolü
+                if (parsed && Array.isArray(parsed.stops) && parsed.stops.length > 0) {
+                    if (!validateRouteCoordinates(parsed)) {
+                        return res.status(400).json({
+                            error: 'Bu rota İstanbul sınırları dışına çıkıyor. Şimdilik sadece İstanbul içi semt ve güzergahları destekliyoruz.'
+                        });
+                    }
+                    route = parsed;
+                    break;
+                }
+            } catch {}
         }
 
         if (!route) {

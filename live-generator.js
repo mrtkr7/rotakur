@@ -139,13 +139,19 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
                     <div>
                         <div style="font-size:17px;font-weight:800;">✨ Yapay Zeka Rota Mimarı</div>
-                        <div style="font-size:12px;opacity:0.7;">Moduna göre sıfırdan, tekrarsız akıllı rota</div>
+                        <div style="font-size:12px;opacity:0.7;">📍 Sadece İstanbul içi • Tekrarsız akıllı rota</div>
                     </div>
                     <button id="rk-ai-close" style="background:none;border:none;font-size:22px;cursor:pointer;color:inherit;">✕</button>
                 </div>
 
                 <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Nereden nereye veya hangi semt?</label>
-                <input id="rk-ai-place" class="rk-field" placeholder="Örn: Kadıköy'den Kuzguncuk'a veya İzmir Urla" />
+                <input id="rk-ai-place" class="rk-field" placeholder="Örn: Kadıköy'den Balat'a, Kuzguncuk veya Beşiktaş" />
+<div id="rk-ai-quick" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;">
+    <button type="button" class="rk-tag" data-p="Kadıköy'den Karaköy'e">Kadıköy → Karaköy</button>
+    <button type="button" class="rk-tag" data-p="Üsküdar'dan Kuzguncuk'a">Üsküdar → Kuzguncuk</button>
+    <button type="button" class="rk-tag" data-p="Balat ve Fener">Balat - Fener</button>
+    <button type="button" class="rk-tag" data-p="Beşiktaş'tan Ortaköy'e">Beşiktaş → Ortaköy</button>
+</div>
 
                 <label style="display:block;font-size:12px;font-weight:700;margin:12px 0 6px;">Gezi Modu</label>
                 <div id="rk-ai-vibes" style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -190,8 +196,10 @@
         document.body.appendChild(overlay);
 
         let selectedVibe = 'Az Bilinen & Gizli Sokaklar';
-        overlay.querySelectorAll('#rk-ai-vibes .rk-tag').forEach(btn => {
-            btn.onclick = () => {
+        overlay.querySelectorAll('#rk-ai-quick button').forEach(btn => {
+    btn.onclick = () => { document.getElementById('rk-ai-place').value = btn.dataset.p; };
+});
+       {
                 overlay.querySelectorAll('#rk-ai-vibes .rk-tag').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 selectedVibe = btn.dataset.v;
