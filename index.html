@@ -1884,12 +1884,14 @@
             toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
         }
     </script>
-    <script>
+<script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js');
     });
   }
 </script>
+<script src="extra-routes.js"></script>
+<script src="live-generator.js"></script>
 </body>
 </html>
