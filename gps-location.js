@@ -6,6 +6,7 @@
     let isTracking = false;
     let hasCenteredOnce = false;
     let activeButtons = [];
+    let weatherTargets = [];
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
         const R = 6371000;
@@ -22,11 +23,7 @@
     }
 
     function notify(msg) {
-        if (typeof showToast === 'function') {
-            showToast(msg);
-        } else {
-            console.log('[RotaKur GPS]', msg);
-        }
+        if (typeof showToast === 'function') showToast(msg);
     }
 
     function injectStyles() {
@@ -63,75 +60,98 @@
                 0% { transform: scale(0.9); opacity: 0.9; }
                 100% { transform: scale(2.8); opacity: 0; }
             }
-            #rk-gps-btn {
-                position: absolute;
-                right: 12px;
-                bottom: 16px;
-                z-index: 800;
-                width: 42px;
-                height: 42px;
-                border-radius: 14px;
-                border: 1px solid rgba(15, 23, 42, 0.12);
-                background: rgba(255, 255, 255, 0.95);
-                color: #0F172A;
-                box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                transition: all 0.2s ease;
-            }
-            html.dark #rk-gps-btn {
-                background: rgba(20, 27, 45, 0.94);
-                color: #F8FAFC;
-                border-color: rgba(255, 255, 255, 0.12);
-            }
-            #rk-gps-btn.active, .rk-gps-active-btn {
+            .rk-gps-active-btn {
                 background: #2563EB !important;
                 color: #FFFFFF !important;
                 border-color: #2563EB !important;
-            }
-            #rk-gps-hud {
-                position: absolute;
-                left: 12px;
-                bottom: 16px;
-                right: 64px;
-                z-index: 800;
-                background: rgba(255, 255, 255, 0.95);
-                color: #0F172A;
-                border: 1px solid rgba(15, 23, 42, 0.1);
-                border-radius: 14px;
-                padding: 8px 10px;
-                box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
-                display: none;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-                font-size: 11.5px;
-                backdrop-filter: blur(8px);
-            }
-            html.dark #rk-gps-hud {
-                background: rgba(20, 27, 45, 0.94);
-                color: #F1F5F9;
-                border-color: rgba(255, 255, 255, 0.12);
-            }
-            #rk-gps-hud.visible { display: flex; }
-            .rk-hud-action {
-                border: none;
-                border-radius: 8px;
-                padding: 5px 8px;
-                font-size: 11px;
-                font-weight: 700;
-                cursor: pointer;
-                white-space: nowrap;
             }
         `;
         document.head.appendChild(style);
     }
 
+    // ==========================================
+    // 1. CANLI HAVA DURUMU (Open-Meteo, Ücretsiz)
+    // ==========================================
+    function getWeatherMood(temp, code, wind) {
+        if ([95, 96, 99].includes(code)) return { emoji: '⛈️', mood: 'Fırtına • Kapalı mekan' };
+        if ([71, 73, 75, 77, 85, 86].includes(code)) return { emoji: '❄️', mood: 'Karlı • Sıcak kahve havası' };
+        if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+            return { emoji: '🌧️', mood: 'Yağmurlu • Müze & kafe' };
+        }
+        if ([45, 48].includes(code)) return { emoji: '🌫️', mood: 'Sisli • Sakin yürüyüş' };
+        if (temp <= 7) return { emoji: '🧥', mood: 'Soğuk • Müze & kahve havası' };
+        if (wind >= 30) return { emoji: '💨', mood: 'Rüzgarlı • Vapurda alt kat' };
+        if (temp <= 13) return { emoji: '⛅', mood: 'Serin • Yürüyüş & kahve' };
+        if (temp >= 28) return { emoji: '☀️', mood: 'Sıcak • Gölgeli sahil havası' };
+        if (code <= 2) return { emoji: '☀️', mood: 'Vapur havası' };
+        return { emoji: '☁️', mood: 'Bulutlu • Keyifli yürüyüş' };
+    }
+
+    function collectWeatherTargets() {
+        if (weatherTargets.length > 0) return;
+
+        const tempRegex = /\b\d{1,2}\s*°(?:\s*C)?/i;
+        const moodRegex = /(?:tam\s+)?vapur\s+havas[ıi]/i;
+        const leadingEmojiRegex = /^(?:☀️|🌤️|⛅|🌥️|☁️|🌦️|🌧️|⛈️|❄️|💨|🧥)\s*/u;
+
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+            const text = node.nodeValue || '';
+            if (text.trim().length === 0 || text.length > 75) continue;
+
+            const parent = node.parentElement;
+            if (!parent || parent.closest('#leaflet-map, script, style')) continue;
+
+            const hasTemp = tempRegex.test(text);
+            const hasMood = moodRegex.test(text);
+            if (!hasTemp && !hasMood) continue;
+
+            let template = text;
+            if (leadingEmojiRegex.test(template)) {
+                template = template.replace(leadingEmojiRegex, '__EMOJI__ ');
+            }
+            if (hasTemp) template = template.replace(tempRegex, '__TEMP__');
+            if (hasMood) template = template.replace(moodRegex, '__MOOD__');
+
+            weatherTargets.push({ node, template });
+        }
+    }
+
+    async function updateLiveWeather(lat = 41.0082, lng = 28.9784) {
+        try {
+            collectWeatherTargets();
+            if (weatherTargets.length === 0) return;
+
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FIstanbul`;
+            const res = await fetch(url);
+            if (!res.ok) return;
+
+            const data = await res.json();
+            const current = data?.current;
+            if (!current || typeof current.temperature_2m !== 'number') return;
+
+            const temp = Math.round(current.temperature_2m);
+            const code = current.weather_code ?? 0;
+            const wind = current.wind_speed_10m ?? 0;
+            const { emoji, mood } = getWeatherMood(temp, code, wind);
+
+            weatherTargets.forEach(item => {
+                item.node.nodeValue = item.template
+                    .replace('__EMOJI__', emoji)
+                    .replace('__TEMP__', `${temp}°C`)
+                    .replace('__MOOD__', mood);
+            });
+        } catch (err) {
+            console.warn('[RotaKur Hava]', err);
+        }
+    }
+
+    // ==========================================
+    // 2. TEMİZ CANLI GPS TAKİBİ
+    // ==========================================
     function setButtonsState(active) {
         activeButtons.forEach(btn => {
-            btn.classList.toggle('active', active);
             btn.classList.toggle('rk-gps-active-btn', active);
             btn.title = active ? 'Canlı konum takibini kapat' : 'Konumumu haritada göster';
         });
@@ -154,34 +174,10 @@
             const d = haversineMeters(lat, lng, sLat, sLng);
             if (d < bestDist) {
                 bestDist = d;
-                nearest = { title: v ? v.name : s.title, lat: sLat, lng: sLng, dist: d };
+                nearest = { title: v ? v.name : s.title, dist: d };
             }
         });
         return nearest;
-    }
-
-    function updateHUD(lat, lng) {
-        const hud = document.getElementById('rk-gps-hud');
-        if (!hud) return;
-
-        const nearest = getNearestStopInfo(lat, lng);
-        const textEl = hud.querySelector('#rk-gps-hud-text');
-        const navBtn = hud.querySelector('#rk-gps-nav-btn');
-
-        if (nearest) {
-            textEl.innerHTML = `<div style="font-weight:700;color:#2563EB;">📍 Konumun Aktif</div>
-                <div style="opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">En yakın: <b>${nearest.title}</b> (${formatDist(nearest.dist)})</div>`;
-            navBtn.style.display = 'inline-block';
-            navBtn.onclick = (e) => {
-                e.stopPropagation();
-                window.open(`https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${nearest.lat},${nearest.lng}&travelmode=walking`, '_blank');
-            };
-        } else {
-            textEl.innerHTML = `<div style="font-weight:700;color:#2563EB;">📍 Konumun Aktif</div>
-                <div style="opacity:0.8;">Haritada canlı takip ediliyor</div>`;
-            navBtn.style.display = 'none';
-        }
-        hud.classList.add('visible');
     }
 
     function drawLocationOnMap(lat, lng, accuracy) {
@@ -209,19 +205,24 @@
             iconAnchor: [11, 11]
         });
 
+        const nearest = getNearestStopInfo(lat, lng);
+        const popupHtml = nearest
+            ? `<b>📍 Şu an buradasın</b><br><span style="font-size:12px;">En yakın durak: ${nearest.title} (${formatDist(nearest.dist)})</span>`
+            : '<b>📍 Şu an buradasın</b>';
+
         if (!userMarker) {
             userMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(map);
-            userMarker.bindPopup('<b>📍 Şu an buradasın</b>');
+            userMarker.bindPopup(popupHtml);
         } else {
             userMarker.setLatLng([lat, lng]);
+            userMarker.setPopupContent(popupHtml);
         }
 
         if (!hasCenteredOnce) {
             hasCenteredOnce = true;
             map.flyTo([lat, lng], 15, { duration: 0.9 });
+            updateLiveWeather(lat, lng); // GPS açılınca bulunduğun yerin anlık havasını al
         }
-
-        updateHUD(lat, lng);
     }
 
     function stopTracking() {
@@ -237,8 +238,6 @@
             if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
             if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
         }
-        const hud = document.getElementById('rk-gps-hud');
-        if (hud) hud.classList.remove('visible');
         notify('Konum takibi kapatıldı');
     }
 
@@ -252,7 +251,6 @@
             return;
         }
 
-        // Harita sekmesine geç (başka sekmedeysek)
         if (typeof switchTab === 'function') {
             try { switchTab('map'); } catch {}
         }
@@ -275,13 +273,9 @@
                     navigator.geolocation.clearWatch(watchId);
                     watchId = null;
                 }
-                if (err.code === 1) {
-                    notify('Konum izni verilmedi. Tarayıcı/telefon ayarından konum iznini aç.');
-                } else if (err.code === 2) {
-                    notify('GPS sinyali alınamadı. Telefonun konum servisi açık mı?');
-                } else {
-                    notify('Konum alma zaman aşımına uğradı, tekrar dene.');
-                }
+                if (err.code === 1) notify('Konum izni verilmedi. Ayarlardan konum iznini aç.');
+                else if (err.code === 2) notify('GPS sinyali alınamadı. Konum servisin açık mı?');
+                else notify('Konum alınamadı, tekrar dene.');
             },
             { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
         );
@@ -293,7 +287,6 @@
             e.stopPropagation();
         }
         if (isTracking) {
-            // Zaten aktifse ve harita uzaklaştıysa önce merkeze odakla, ikinci basışta kapat
             if (lastCoords && typeof map !== 'undefined' && map) {
                 const center = map.getCenter();
                 if (haversineMeters(center.lat, center.lng, lastCoords.lat, lastCoords.lng) > 120) {
@@ -307,42 +300,14 @@
         }
     }
 
-    async function createAIRouteFromHere(e) {
-        e.stopPropagation();
-        if (!lastCoords) return;
-        notify('Bulunduğun semt tespit ediliyor...');
-        try {
-            const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lastCoords.lat}&lon=${lastCoords.lng}&accept-language=tr`;
-            const res = await fetch(url);
-            const data = await res.json();
-            const addr = data.address || {};
-            const area = addr.suburb || addr.neighbourhood || addr.town || addr.city_district || addr.county || 'İstanbul';
-            const city = addr.province || addr.city || '';
-            const label = city && !area.includes(city) ? `${area}, ${city}` : area;
-
-            const aiFab = document.getElementById('rk-ai-fab');
-            if (aiFab) aiFab.click();
-            setTimeout(() => {
-                const input = document.getElementById('rk-ai-place');
-                if (input) {
-                    input.value = `${label} çevresi`;
-                    input.focus();
-                }
-            }, 150);
-        } catch {
-            notify('Semt adı alınamadı, manuel yazabilirsin.');
-        }
-    }
-
     function mountGPSControls() {
         const mapEl = document.getElementById('leaflet-map');
         if (!mapEl) return;
 
-        // 1. Harita kapsayıcısında zaten var olan boş konum/locate butonunu yakala ve canlandır
+        // Sadece haritada zaten var olan sağ üstteki konum butonunu bağla
         const container = mapEl.parentElement || mapEl;
-        const existingBtns = container.querySelectorAll('button');
-        existingBtns.forEach(btn => {
-            if (btn.id === 'rk-gps-btn' || btn.dataset.rkGpsBound) return;
+        container.querySelectorAll('button').forEach(btn => {
+            if (btn.dataset.rkGpsBound) return;
             const html = (btn.innerHTML + ' ' + (btn.title || '') + ' ' + (btn.id || '') + ' ' + (btn.getAttribute('aria-label') || '')).toLowerCase();
             if (/locate|crosshair|gps|konumum|my-location/.test(html)) {
                 btn.dataset.rkGpsBound = '1';
@@ -350,67 +315,21 @@
                 activeButtons.push(btn);
             }
         });
-
-        // 2. Harita içine her zaman erişilebilir temiz GPS butonu ve canlı bilgi çubuğu ekle
-        if (!document.getElementById('rk-gps-btn')) {
-            if (getComputedStyle(mapEl).position === 'static') {
-                mapEl.style.position = 'relative';
-            }
-
-            const btn = document.createElement('button');
-            btn.id = 'rk-gps-btn';
-            btn.type = 'button';
-            btn.title = 'Konumumu haritada göster';
-            btn.innerHTML = `
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="2" x2="5" y1="12" y2="12"></line>
-                    <line x1="19" x2="22" y1="12" y2="12"></line>
-                    <line x1="12" x2="12" y1="2" y2="5"></line>
-                    <line x1="12" x2="12" y1="19" y2="22"></line>
-                    <circle cx="12" cy="12" r="7"></circle>
-                    <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
-                </svg>
-            `;
-            btn.addEventListener('click', toggleGPS);
-            mapEl.appendChild(btn);
-            activeButtons.push(btn);
-
-            const hud = document.createElement('div');
-            hud.id = 'rk-gps-hud';
-            hud.innerHTML = `
-                <div id="rk-gps-hud-text" style="min-width:0;flex:1;"></div>
-                <div style="display:flex;gap:5px;flex-shrink:0;">
-                    <button id="rk-gps-ai-btn" type="button" class="rk-hud-action" style="background:#0F766E;color:#fff;">✨ Buradan</button>
-                    <button id="rk-gps-nav-btn" type="button" class="rk-hud-action" style="background:#2563EB;color:#fff;">🧭 Git</button>
-                </div>
-            `;
-            hud.querySelector('#rk-gps-ai-btn').addEventListener('click', createAIRouteFromHere);
-            mapEl.appendChild(hud);
-
-            if (typeof L !== 'undefined' && L.DomEvent) {
-                L.DomEvent.disableClickPropagation(btn);
-                L.DomEvent.disableClickPropagation(hud);
-            }
-        }
     }
 
-    function bootGPS() {
+    function boot() {
         injectStyles();
         mountGPSControls();
-        // Kullanıcı başka rotaya geçtiğinde en yakın durak mesafesini otomatik güncelle
-        const selector = document.getElementById('map-route-selector');
-        if (selector) {
-            selector.addEventListener('change', () => {
-                if (isTracking && lastCoords) {
-                    setTimeout(() => updateHUD(lastCoords.lat, lastCoords.lng), 150);
-                }
-            });
-        }
+        updateLiveWeather(41.0082, 28.9784);
+        setInterval(() => {
+            if (lastCoords) updateLiveWeather(lastCoords.lat, lastCoords.lng);
+            else updateLiveWeather(41.0082, 28.9784);
+        }, 15 * 60 * 1000);
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(bootGPS, 150));
+        document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 150));
     } else {
-        setTimeout(bootGPS, 150);
+        setTimeout(boot, 150);
     }
 })();
