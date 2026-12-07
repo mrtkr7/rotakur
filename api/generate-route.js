@@ -1,3 +1,5 @@
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 module.exports = async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -24,29 +26,24 @@ module.exports = async function handler(req, res) {
 
         const stopCount = duration.includes('2-4') ? 4 : duration.includes('Tam') ? 7 : 5;
         const excludeText = excludeStops.length > 0
-            ? `\nÖNEMLİ - TEKRAR YASAĞI: Kullanıcı daha önce şu yerleri gördü, bu rotada KESİNLİKLE bunları kullanma ve tamamen farklı alternatifler bul: ${excludeStops.join(', ')}`
+            ? `\nTEKRAR YASAĞI: Bu durakları kesinlikle tekrar önerme, farklı yerler seç: ${excludeStops.join(', ')}`
             : '';
 
-        const prompt = `Sen İstanbul'u ve Türkiye'yi avucunun içi gibi bilen, yerel ipuçları veren uzman bir gezi rota mimarısın.
-Kullanıcı isteği:
-- Bölge / Güzergah: ${place}
-- Süre: ${duration} (Toplam ${stopCount} durak olsun, bunların 1 veya 2 tanesi yemek/kahve 'mola' durağı olsun)
-- Gezi Modu / Tarzı: ${vibe}
-- Kiminle: ${group}
-- Ekstra Not / Özel İstek: ${notes || 'Yok'}
-${excludeText}
+        const prompt = `Sen İstanbul'u ve Türkiye'yi çok iyi bilen uzman bir gezi rota mimarısın.
+İstek:
+- Bölge/Güzergah: ${place}
+- Süre: ${duration} (Toplam ${stopCount} durak; 1 veya 2 tanesi yemek/kahve 'mola' durağı olsun)
+- Mod: ${vibe} | Kiminle: ${group} | Not: ${notes || 'Yok'}${excludeText}
 
-KURALLAR:
-1. Durakları mantıklı bir coğrafi sıraya diz (zikzak çizdirme, mümkünse yokuş aşağı akış kur).
-2. Gerçek, var olan mekan isimleri ve mümkün olan en doğru ondalık enlem/boylam (lat, lng) koordinatlarını ver.
-3. Her durak için saatli akış (time), kalış süresi (stay), kısa atmosfer açıklaması (desc) ve gerçekten bilen birinin vereceği pratik yerel ipucu (tip) yaz.
-4. 'mola' tipindeki duraklarda mutlaka o noktaya yürüme mesafesinde 3 gerçek mekan (venues) öner ve her birinin bütçesini ('₺ Ekonomik', '₺₺ Standart', '₺₺₺ Keyif') belirt.
-5. Sadece ve sadece aşağıdaki JSON şemasında yanıt dön, başka hiçbir açıklama yazma:
-
+Kurallar:
+1. Durakları coğrafi olarak mantıklı ve yokuş aşağı/düz akacak sıraya diz.
+2. Gerçek mekan isimleri ve doğru ondalık enlem/boylam (lat, lng) ver.
+3. 'mola' duraklarında yürüme mesafesinde 3 gerçek mekan (venues) ve bütçe ('₺ Ekonomik', '₺₺ Standart', '₺₺₺ Keyif') ekle.
+4. Sadece aşağıdaki JSON formatında yanıt dön:
 {
-  "title": "Akılda kalıcı rota başlığı",
+  "title": "Rota başlığı",
   "shortTitle": "Başlangıç → Bitiş",
-  "start": "Başlangıç semti (tek kelime/kısa)",
+  "start": "Başlangıç semti",
   "durationGroup": "2-4 Saat | 5-6 Saat | Tam Gün",
   "durationText": "Örn: 5 Saat",
   "distance": "Örn: 4.2 km",
@@ -62,70 +59,83 @@ KURALLAR:
       "stay": "40 dk",
       "type": "sight",
       "title": "Durak Adı",
-      "desc": "Kısa ve net açıklama",
+      "desc": "Kısa açıklama",
       "tip": "Pratik yerel ipucu",
       "lat": 41.0000,
       "lng": 29.0000,
-      "transitNext": {
-        "icon": "footprints",
-        "mode": "walk",
-        "label": "🚶 Yürüyüş • 10 dk • Düz ayak"
-      }
+      "transitNext": { "icon": "footprints", "mode": "walk", "label": "🚶 Yürüyüş • 10 dk" }
     },
     {
       "id": "s2",
       "time": "12:30",
       "stay": "1 sa",
       "type": "mola",
-      "title": "Yol Üstü Öğle & Kahve Molası",
-      "desc": "Rotadan sapmadan seçebileceğin 3 gerçek lezzet durağı:",
-      "tip": "Masa veya saat ipucu",
+      "title": "Yol Üstü Mola",
+      "desc": "Rotadan sapmadan 3 lezzet seçeneği:",
+      "tip": "Saat veya masa ipucu",
       "selectedVenueIdx": 0,
       "venues": [
-        {
-          "name": "Mekan 1",
-          "budget": "₺ Ekonomik",
-          "dist": "150 m",
-          "specialty": "Neyi meşhur",
-          "lat": 41.0010,
-          "lng": 29.0010
-        }
+        { "name": "Mekan 1", "budget": "₺ Ekonomik", "dist": "150 m", "specialty": "Öne çıkan lezzet", "lat": 41.0010, "lng": 29.0010 }
       ],
       "transitNext": null
     }
   ]
-}
-(Son durağın transitNext değeri null olmalı. Vapur geçişi varsa mode: 'ferry' ve icon: 'ship', tramvay/metro varsa mode: 'transit' ve icon: 'train' kullan.)`;
+}`;
 
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+        // Yoğunluk (503) durumunda sırayla denenecek model ve bekleme zinciri
+        const attempts = [
+            { model: 'gemini-3.5-flash-lite', delay: 0 },
+            { model: 'gemini-3.5-flash', delay: 300 },
+            { model: 'gemini-2.5-flash-lite', delay: 400 },
+            { model: 'gemini-3.5-flash-lite', delay: 800 }
+        ];
 
-        const apiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: {
-                    responseMimeType: 'application/json',
-                    temperature: 0.9
+        let route = null;
+        let lastError = 'Yapay zeka sunucusu şu an yoğun.';
+
+        for (const step of attempts) {
+            if (step.delay > 0) await sleep(step.delay);
+
+            try {
+                const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${step.model}:generateContent?key=${apiKey}`;
+                const apiRes = await fetch(geminiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: 'application/json',
+                            temperature: 0.85,
+                            maxOutputTokens: 2500
+                        }
+                    })
+                });
+
+                const apiData = await apiRes.json();
+                if (!apiRes.ok) {
+                    lastError = apiData?.error?.message || `HTTP ${apiRes.status}`;
+                    continue; // Hata varsa kullanıcıya göstermeden sonraki denemeye geç
                 }
-            })
-        });
 
-        const apiData = await apiRes.json();
-        if (!apiRes.ok) {
-            return res.status(502).json({ error: apiData?.error?.message || 'Yapay zeka servisi hata verdi.' });
+                const rawText = apiData?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) continue;
+
+                const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+                const parsed = JSON.parse(cleanJson);
+
+                if (parsed && Array.isArray(parsed.stops) && parsed.stops.length > 0) {
+                    route = parsed;
+                    break; // Başarılı rota alındı, döngüden çık
+                }
+            } catch (e) {
+                lastError = e.message;
+            }
         }
 
-        const rawText = apiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) {
-            return res.status(502).json({ error: 'Yapay zekadan boş yanıt döndü.' });
-        }
-
-        const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-        const route = JSON.parse(cleanJson);
-
-        if (!route || !Array.isArray(route.stops) || route.stops.length === 0) {
-            return res.status(502).json({ error: 'Üretilen rota formatı eksik, tekrar deneyin.' });
+        if (!route) {
+            return res.status(503).json({
+                error: 'Google sunucuları şu an anlık yoğunluk yaşıyor, birkaç saniye sonra tekrar dene.'
+            });
         }
 
         const routeId = 'ai-' + Date.now();
