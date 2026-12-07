@@ -92,7 +92,7 @@
 
         const tempRegex = /\b\d{1,2}\s*°(?:\s*C)?/i;
         const moodRegex = /(?:tam\s+)?vapur\s+havas[ıi]/i;
-        const leadingEmojiRegex = /^(?:☀️|🌤️|⛅|🌥️|☁️|🌦️|🌧️|⛈️|❄️|💨|🧥)\s*/u;
+        const leadingEmojiRegex = /^\s*(?:[\u2600-\u26FF]\uFE0F?|🌤\uFE0F?|🌥\uFE0F?|🌦\uFE0F?|🌧\uFE0F?|❄️?|💨|🧥)\s*/u;
 
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         let node;
@@ -118,28 +118,72 @@
         }
     }
 
-    function updateWeatherIcon(emoji) {
+    function findWeatherPill() {
         const tempTarget = weatherTargets.find(t => t.template.includes('__TEMP__'));
-        if (!tempTarget || !tempTarget.node.parentElement) return;
+        const moodTarget = weatherTargets.find(t => t.template.includes('__MOOD__'));
+        if (!tempTarget || !tempTarget.node.parentElement) return null;
 
-        let pill = tempTarget.node.parentElement;
-        for (let i = 0; i < 4 && pill && !pill.querySelector('svg'); i++) {
-            pill = pill.parentElement;
-        }
-        if (!pill || pill.tagName === 'HEADER' || pill.tagName === 'BODY') return;
-
-        let emojiEl = pill.querySelector('#rk-weather-emoji');
-        const svg = pill.querySelector('svg');
-        if (svg && !svg.closest('button')) {
-            svg.style.display = 'none';
-            if (!emojiEl) {
-                emojiEl = document.createElement('span');
-                emojiEl.id = 'rk-weather-emoji';
-                emojiEl.style.cssText = 'font-size:14px;line-height:1;display:inline-flex;align-items:center;';
-                svg.insertAdjacentElement('beforebegin', emojiEl);
+        if (moodTarget && moodTarget.node.parentElement) {
+            let el = tempTarget.node.parentElement;
+            while (el && el !== document.body && el.tagName !== 'HEADER') {
+                if (el.contains(moodTarget.node)) return el;
+                el = el.parentElement;
             }
         }
-        if (emojiEl) emojiEl.textContent = emoji;
+        return tempTarget.node.parentElement.parentElement;
+    }
+
+    function updateWeatherIcon(emoji) {
+        // Derece yazısının hemen önünde zaten __EMOJI__ varsa ayrıca arama
+        if (weatherTargets.some(t => t.template.includes('__EMOJI__'))) return;
+
+        const pill = findWeatherPill();
+        if (!pill) return;
+
+        let emojiEl = pill.querySelector('#rk-weather-emoji');
+        if (emojiEl) {
+            emojiEl.textContent = emoji;
+            return;
+        }
+
+        // 1. Ayrı bir <span>☀️</span> emoji metni varsa onu değiştir
+        const emojiRegex = /[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]/;
+        const walker = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
+        let tNode;
+        while ((tNode = walker.nextNode())) {
+            const val = (tNode.nodeValue || '').trim();
+            if (val && emojiRegex.test(val) && !/\d/.test(val)) {
+                const span = document.createElement('span');
+                span.id = 'rk-weather-emoji';
+                span.style.cssText = 'font-size:14px;line-height:1;display:inline-flex;align-items:center;';
+                span.textContent = emoji;
+                tNode.parentNode.replaceChild(span, tNode);
+                return;
+            }
+        }
+
+        // 2. SVG veya ikon etiketi varsa gizleyip yerine canlı emoji koy
+        const iconEl = pill.querySelector('svg, i');
+        if (iconEl) {
+            iconEl.style.display = 'none';
+            emojiEl = document.createElement('span');
+            emojiEl.id = 'rk-weather-emoji';
+            emojiEl.style.cssText = 'font-size:14px;line-height:1;display:inline-flex;align-items:center;';
+            emojiEl.textContent = emoji;
+            iconEl.insertAdjacentElement('beforebegin', emojiEl);
+            return;
+        }
+
+        // 3. Boş renkli nokta (dot) varsa yerine canlı emoji koy
+        const dotEl = pill.querySelector('span[class*="rounded-full"]:empty');
+        if (dotEl) {
+            dotEl.style.display = 'none';
+            emojiEl = document.createElement('span');
+            emojiEl.id = 'rk-weather-emoji';
+            emojiEl.style.cssText = 'font-size:14px;line-height:1;display:inline-flex;align-items:center;';
+            emojiEl.textContent = emoji;
+            dotEl.insertAdjacentElement('beforebegin', emojiEl);
+        }
     }
 
     async function updateLiveWeather(lat = 41.0082, lng = 28.9784) {
