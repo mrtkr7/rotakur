@@ -73,18 +73,18 @@
     // 1. CANLI HAVA DURUMU (Open-Meteo, Ücretsiz)
     // ==========================================
     function getWeatherMood(temp, code, wind) {
-        if ([95, 96, 99].includes(code)) return { emoji: '⛈️', mood: 'Fırtına • Kapalı mekan' };
-        if ([71, 73, 75, 77, 85, 86].includes(code)) return { emoji: '❄️', mood: 'Karlı • Sıcak kahve havası' };
+        if ([95, 96, 99].includes(code)) return { emoji: '⛈️', mood: 'Fırtınalı' };
+        if ([71, 73, 75, 77, 85, 86].includes(code)) return { emoji: '❄️', mood: 'Karlı' };
         if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
-            return { emoji: '🌧️', mood: 'Yağmurlu • Müze & kafe' };
+            return { emoji: '🌧️', mood: 'Yağmurlu' };
         }
-        if ([45, 48].includes(code)) return { emoji: '🌫️', mood: 'Sisli • Sakin yürüyüş' };
-        if (temp <= 7) return { emoji: '🧥', mood: 'Soğuk • Müze & kahve havası' };
-        if (wind >= 30) return { emoji: '💨', mood: 'Rüzgarlı • Vapurda alt kat' };
-        if (temp <= 13) return { emoji: '⛅', mood: 'Serin • Yürüyüş & kahve' };
-        if (temp >= 28) return { emoji: '☀️', mood: 'Sıcak • Gölgeli sahil havası' };
+        if ([45, 48].includes(code)) return { emoji: '🌫️', mood: 'Sisli' };
+        if (temp <= 7) return { emoji: '🧥', mood: 'Soğuk' };
+        if (wind >= 30) return { emoji: '💨', mood: 'Rüzgarlı' };
+        if (temp <= 13) return { emoji: '⛅', mood: 'Serin' };
+        if (temp >= 28) return { emoji: '☀️', mood: 'Sıcak' };
         if (code <= 2) return { emoji: '☀️', mood: 'Vapur havası' };
-        return { emoji: '☁️', mood: 'Bulutlu • Keyifli yürüyüş' };
+        return { emoji: '☁️', mood: 'Bulutlu' };
     }
 
     function collectWeatherTargets() {
@@ -118,6 +118,30 @@
         }
     }
 
+    function updateWeatherIcon(emoji) {
+        const tempTarget = weatherTargets.find(t => t.template.includes('__TEMP__'));
+        if (!tempTarget || !tempTarget.node.parentElement) return;
+
+        let pill = tempTarget.node.parentElement;
+        for (let i = 0; i < 4 && pill && !pill.querySelector('svg'); i++) {
+            pill = pill.parentElement;
+        }
+        if (!pill || pill.tagName === 'HEADER' || pill.tagName === 'BODY') return;
+
+        let emojiEl = pill.querySelector('#rk-weather-emoji');
+        const svg = pill.querySelector('svg');
+        if (svg && !svg.closest('button')) {
+            svg.style.display = 'none';
+            if (!emojiEl) {
+                emojiEl = document.createElement('span');
+                emojiEl.id = 'rk-weather-emoji';
+                emojiEl.style.cssText = 'font-size:14px;line-height:1;display:inline-flex;align-items:center;';
+                svg.insertAdjacentElement('beforebegin', emojiEl);
+            }
+        }
+        if (emojiEl) emojiEl.textContent = emoji;
+    }
+
     async function updateLiveWeather(lat = 41.0082, lng = 28.9784) {
         try {
             collectWeatherTargets();
@@ -136,6 +160,7 @@
             const wind = current.wind_speed_10m ?? 0;
             const { emoji, mood } = getWeatherMood(temp, code, wind);
 
+            updateWeatherIcon(emoji);
             weatherTargets.forEach(item => {
                 item.node.nodeValue = item.template
                     .replace('__EMOJI__', emoji)
@@ -221,7 +246,7 @@
         if (!hasCenteredOnce) {
             hasCenteredOnce = true;
             map.flyTo([lat, lng], 15, { duration: 0.9 });
-            updateLiveWeather(lat, lng); // GPS açılınca bulunduğun yerin anlık havasını al
+            updateLiveWeather(lat, lng);
         }
     }
 
@@ -304,7 +329,6 @@
         const mapEl = document.getElementById('leaflet-map');
         if (!mapEl) return;
 
-        // Sadece haritada zaten var olan sağ üstteki konum butonunu bağla
         const container = mapEl.parentElement || mapEl;
         container.querySelectorAll('button').forEach(btn => {
             if (btn.dataset.rkGpsBound) return;
