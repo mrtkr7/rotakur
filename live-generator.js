@@ -199,7 +199,8 @@
         overlay.querySelectorAll('#rk-ai-quick button').forEach(btn => {
     btn.onclick = () => { document.getElementById('rk-ai-place').value = btn.dataset.p; };
 });
-       {
+        overlay.querySelectorAll('#rk-ai-vibes .rk-tag').forEach(btn => {
+            btn.onclick = () => {
                 overlay.querySelectorAll('#rk-ai-vibes .rk-tag').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 selectedVibe = btn.dataset.v;
